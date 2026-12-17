@@ -126,7 +126,7 @@ describe('Progress Photos, Discussions & API Auth', () => {
       />
     );
 
-    expect(screen.getByText('All (1)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^All\s*1$/ })).toBeInTheDocument();
     const img = screen.getByAltText('Duct Sealing Check');
     fireEvent.error(img);
 
@@ -167,7 +167,7 @@ describe('Progress Photos, Discussions & API Auth', () => {
       />
     );
 
-    expect(screen.getByText('All (16)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^All\s*16$/ })).toBeInTheDocument();
     const tiles = container.querySelectorAll('.photos-grid .photo-tile');
     expect(tiles).toHaveLength(16);
     expect(tiles[0].querySelector('img').getAttribute('src')).toBe('https://example.com/photo-1-thumb.webp');
@@ -176,7 +176,7 @@ describe('Progress Photos, Discussions & API Auth', () => {
     const dialog = screen.getByRole('dialog', { name: 'Field Check 1' });
     expect(dialog).toBeInTheDocument();
     expect(dialog.querySelector('img').getAttribute('src')).toBe('https://example.com/photo-1-full.webp');
-    expect(screen.getByRole('button', { name: /Open Punch Item on Blueprint/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Open item on blueprint/i })).toBeInTheDocument();
   });
 
   it('PhotosPage does not re-fetch getProjectPhotos when punchItems updates for the same project', async () => {
@@ -202,7 +202,7 @@ describe('Progress Photos, Discussions & API Auth', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('All (1)')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^All\s*1$/ })).toBeInTheDocument();
     });
     expect(photosSpy).toHaveBeenCalledTimes(1);
 
@@ -249,5 +249,25 @@ describe('Progress Photos, Discussions & API Auth', () => {
     const [, opts] = fetchSpy.mock.calls[0];
     expect(opts.headers.Authorization).toBe('Bearer real-supabase-jwt-token');
     expect(opts.headers.Authorization).not.toContain('Promise');
+  });
+
+  it('PhotosPage pairs a completion photo with the earlier issue photo of the same item', () => {
+    vi.spyOn(api, 'getProjectPhotos').mockResolvedValue([]);
+    const pin = {
+      id: 'pin-ba', item_number: 77, title: 'Cracked tile', status: 'resolved',
+      photos: [
+        { id: 'ph-after', url: 'https://example.com/after.jpg', type: 'resolved', created_at: '2026-12-06T10:00:00Z' },
+        { id: 'ph-before', url: 'https://example.com/before.jpg', type: 'issue', created_at: '2026-12-01T10:00:00Z' },
+      ],
+    };
+    const { container } = render(<PhotosPage project={{ id: 'p' }} punchItems={[pin]} onSelectPunchById={vi.fn()} />);
+    const tiles = container.querySelectorAll('.photos-grid .photo-tile');
+    const afterTile = Array.from(tiles).find((t) => t.querySelector('img').getAttribute('src') === 'https://example.com/after.jpg');
+    fireEvent.click(afterTile);
+    const compare = screen.getByRole('button', { name: /Before and after/i });
+    expect(compare).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(compare);
+    expect(screen.getByAltText('Before: Cracked tile').getAttribute('src')).toBe('https://example.com/before.jpg');
+    expect(screen.getByAltText('After: Cracked tile').getAttribute('src')).toBe('https://example.com/after.jpg');
   });
 });

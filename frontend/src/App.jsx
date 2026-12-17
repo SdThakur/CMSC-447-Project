@@ -1010,28 +1010,37 @@ export default function App() {
 
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
+    // Edits made offline land in the queue from many places; keep the badge's count true
+    const poll = setInterval(refreshQueue, 15000);
     return () => {
       active = false;
+      clearInterval(poll);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
   }, [isAuthenticated]);
 
-  // Trigger manual sync or cycle state
+  // Sync now: send queued offline changes (no-op when offline or nothing is waiting)
   const handleToggleSyncState = async () => {
-    if (syncState === 'offline' && navigator.onLine) {
-      setSyncState('syncing');
-      await api.processSyncQueue();
-      const stats = await api.getOfflineCacheStats();
-      setQueuedCount(stats.queuedCount || 0);
+    const stats = await api.getOfflineCacheStats();
+    const waiting = stats.queuedCount || 0;
+    setQueuedCount(waiting);
+    if (!navigator.onLine) {
+      setSyncState('offline');
+      return;
+    }
+    if (waiting === 0) {
       setSyncState('synced');
       return;
     }
-    setSyncState(prev => {
-      if (prev === 'synced') return 'syncing';
-      if (prev === 'syncing') return 'offline';
-      return 'synced';
-    });
+    setSyncState('syncing');
+    try {
+      await api.processSyncQueue();
+    } finally {
+      const after = await api.getOfflineCacheStats();
+      setQueuedCount(after.queuedCount || 0);
+      setSyncState(navigator.onLine ? 'synced' : 'offline');
+    }
   };
 
   // Cascading switcher handlers

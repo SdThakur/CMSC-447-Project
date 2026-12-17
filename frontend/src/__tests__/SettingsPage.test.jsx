@@ -19,215 +19,133 @@ vi.mock('../services/api', () => ({
     getRolePermissions: vi.fn().mockResolvedValue(null),
     saveRolePermissions: vi.fn().mockImplementation(async (perms) => ({ permissions: perms })),
     resetRolePermissions: vi.fn().mockResolvedValue(null),
+    updateProject: vi.fn().mockImplementation(async (id, p) => ({ id, ...p })),
   },
 }));
 
-describe('SettingsPage Component — Avatar & Profile', () => {
-  let mockOnUpdateUser;
-  let mockOnSaveProject;
-  const mockCurrentUser = {
+describe('SettingsPage', () => {
+  let onUpdateUser;
+  let onSaveProject;
+  const admin = {
     id: 'usr-admin-1',
     name: 'Satya Thakur',
-    email: 'uw61778@umbc.edu',
+    email: 'admin@example.test',
     role: 'admin',
     company: 'UMBC Facility Operations',
-    avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=200&q=80',
-    phone: '+1 (410) 455-1000'
+    avatar: 'https://ui-avatars.com/api/?name=Satya+Thakur',
+    phone: '+1 (410) 455-1000',
   };
+  const project = { id: 'proj-1', name: 'UMBC Campus', code: 'UMBC-2026', address: '1000 Hilltop Cir', client_name: 'UMBC' };
+
+  const renderPage = (props = {}) => render(
+    <SettingsPage currentUser={admin} onUpdateUser={onUpdateUser} onSaveProject={onSaveProject} project={project} {...props} />
+  );
+  const openSection = (name) => fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name}`) }));
 
   beforeEach(() => {
-    mockOnUpdateUser = vi.fn();
-    mockOnSaveProject = vi.fn();
     vi.clearAllMocks();
-  });
-
-  it('renders profile and avatar customization tab by default', () => {
-    render(
-      <SettingsPage
-        currentUser={mockCurrentUser}
-        onUpdateUser={mockOnUpdateUser}
-        onSaveProject={mockOnSaveProject}
-      />
-    );
-
-    expect(screen.getByText(/Profile & Avatar Customization/i)).toBeInTheDocument();
-    expect(screen.getByText('Satya Thakur')).toBeInTheDocument();
-    expect(screen.getByText('uw61778@umbc.edu')).toBeInTheDocument();
-    expect(screen.getByText(/Upload Image/i)).toBeInTheDocument();
-  });
-
-  it('allows picking a preset avatar from the gallery', () => {
-    render(
-      <SettingsPage
-        currentUser={mockCurrentUser}
-        onUpdateUser={mockOnUpdateUser}
-        onSaveProject={mockOnSaveProject}
-      />
-    );
-
-    const suptButton = screen.getByRole('button', { name: /Superintendent/i });
-    fireEvent.click(suptButton);
-
-    const mainPreview = screen.getByAltText('Satya Thakur');
-    expect(mainPreview.src).toContain('photo-1507003211169-0a1dd7228f2d');
-  });
-
-  it('allows switching to generated initials avatar', () => {
-    render(
-      <SettingsPage
-        currentUser={mockCurrentUser}
-        onUpdateUser={mockOnUpdateUser}
-        onSaveProject={mockOnSaveProject}
-      />
-    );
-
-    const initialsBtn = screen.getByRole('button', { name: /Use Initials/i });
-    fireEvent.click(initialsBtn);
-
-    const mainPreview = screen.getByAltText('Satya Thakur');
-    expect(mainPreview.src).toContain('ui-avatars.com');
-  });
-
-  it('saves updated avatar and triggers onUpdateUser callback', async () => {
-    render(
-      <SettingsPage
-        currentUser={mockCurrentUser}
-        onUpdateUser={mockOnUpdateUser}
-        onSaveProject={mockOnSaveProject}
-      />
-    );
-
-    const suptButton = screen.getByRole('button', { name: /Superintendent/i });
-    fireEvent.click(suptButton);
-
-    const saveBtn = screen.getByRole('button', { name: /Save Profile & Avatar/i });
-    fireEvent.click(saveBtn);
-
-    await waitFor(() => {
-      expect(mockOnUpdateUser).toHaveBeenCalledTimes(1);
-      expect(mockOnUpdateUser).toHaveBeenCalledWith(expect.objectContaining({
-        name: 'Satya Thakur',
-        avatar: expect.stringContaining('photo-1507003211169-0a1dd7228f2d'),
-        avatar_url: expect.stringContaining('photo-1507003211169-0a1dd7228f2d'),
-      }));
-    });
-
-    expect(await screen.findByText(/Avatar and profile details saved successfully!/i)).toBeInTheDocument();
-  });
-
-  it('allows navigating to other settings tabs like Project Info', () => {
-    render(
-      <SettingsPage
-        currentUser={mockCurrentUser}
-        onUpdateUser={mockOnUpdateUser}
-        onSaveProject={mockOnSaveProject}
-      />
-    );
-
-    const projectTabBtn = screen.getByRole('button', { name: /Project Info/i });
-    fireEvent.click(projectTabBtn);
-
-    expect(screen.getByText(/Project Profile/i)).toBeInTheDocument();
-    expect(screen.getByText(/Project Name/i)).toBeInTheDocument();
-  });
-
-  it('shows Role Permissions tab and expanded 14-capability RBAC matrix when logged in as admin', async () => {
     localStorage.clear();
-    render(
-      <SettingsPage
-        currentUser={mockCurrentUser} // role: 'admin'
-        onUpdateUser={mockOnUpdateUser}
-        onSaveProject={mockOnSaveProject}
-      />
+    onUpdateUser = vi.fn();
+    onSaveProject = vi.fn();
+  });
+
+  it('groups settings as Profile, Project, Notifications, Offline and Permissions, with no stock avatars or badges', () => {
+    renderPage();
+    const nav = screen.getByRole('navigation', { name: 'Settings sections' });
+    expect(Array.from(nav.querySelectorAll('button')).map((b) => b.textContent.replace(/\d+$/, ''))).toEqual(
+      ['Profile', 'Project', 'Notifications', 'Offline', 'Permissions']
     );
+    expect(screen.queryByText(/SOC 2/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Superintendent/i })).not.toBeInTheDocument();
+  });
 
-    const permissionsTabBtn = screen.getByRole('button', { name: /Role Permissions/i });
-    expect(permissionsTabBtn).toBeInTheDocument();
+  it('shows initials instead of a generated placeholder image and saves the profile', async () => {
+    renderPage();
+    expect(screen.getByRole('img', { name: 'Satya Thakur' })).toHaveTextContent('ST');
+    expect(document.querySelector('img[src*="ui-avatars"]')).toBeNull();
 
-    fireEvent.click(permissionsTabBtn);
-    expect(screen.getByText(/Role-Based Access Control \(RBAC\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/Capability \/ Project Role/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Full name/), { target: { value: 'Satya T.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+    await waitFor(() => expect(api.updateProfile).toHaveBeenCalledWith({ name: 'Satya T.', phone: '+1 (410) 455-1000', avatar_url: null }));
+    expect(onUpdateUser).toHaveBeenCalledWith(expect.objectContaining({ name: 'Satya T.' }));
+    expect(await screen.findByText('Profile saved.')).toBeInTheDocument();
+  });
 
-    // Verifies original 5 + newly added capabilities across groups
+  it('shows an error and does not update the user when saving the profile fails', async () => {
+    api.updateProfile.mockRejectedValueOnce(new Error('Network down'));
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+    expect(await screen.findByText('Network down')).toBeInTheDocument();
+    expect(onUpdateUser).not.toHaveBeenCalled();
+  });
+
+  it('edits and saves the real project', async () => {
+    renderPage();
+    openSection('Project');
+    const name = screen.getByLabelText(/Project name/);
+    expect(name).toHaveValue('UMBC Campus');
+    fireEvent.change(name, { target: { value: 'UMBC North' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save project' }));
+    await waitFor(() => expect(api.updateProject).toHaveBeenCalledWith('proj-1', expect.objectContaining({ name: 'UMBC North', code: 'UMBC-2026' })));
+    expect(onSaveProject).toHaveBeenCalledWith(expect.objectContaining({ name: 'UMBC North' }));
+  });
+
+  it('makes the project read-only for roles that cannot change it', () => {
+    renderPage({ currentUser: { ...admin, role: 'sub_contractor' } });
+    openSection('Project');
+    expect(screen.getByText('View only')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Project name/)).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Save project' })).not.toBeInTheDocument();
+  });
+
+  it('keeps notification choices on this device and says delivery is not set up', () => {
+    renderPage();
+    openSection('Notifications');
+    expect(screen.getByText(/delivery isn’t set up yet/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: /Morning summary/ }));
+    expect(JSON.parse(localStorage.getItem('punchlist_notification_prefs')).dailyDigest).toBe(true);
+  });
+
+  it('shows the real sync state and queue, and asks before clearing saved sheets', async () => {
+    renderPage();
+    openSection('Offline');
+    expect(await screen.findByText('2 changes waiting to sync')).toBeInTheDocument();
+    expect(screen.getByText('Sheets saved').nextSibling).toHaveTextContent('3');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sync now' }));
+    await waitFor(() => expect(api.processSyncQueue).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear saved sheets' }));
+    expect(api.purgeOfflineCache).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await waitFor(() => expect(api.purgeOfflineCache).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByText('Sheets saved').nextSibling).toHaveTextContent('0'));
+  });
+
+  it('lets admins edit and save role permissions', async () => {
+    renderPage();
+    openSection('Permissions');
     expect(screen.getByText('View Blueprints')).toBeInTheDocument();
-    expect(screen.getByText('Drop Pins')).toBeInTheDocument();
-    expect(screen.getByText('Draw Markups')).toBeInTheDocument();
-    expect(screen.getByText('Upload Photos')).toBeInTheDocument();
-    expect(screen.getByText('Update Work Status')).toBeInTheDocument();
-    expect(screen.getByText('Assign Subs & Leads')).toBeInTheDocument();
-    expect(screen.getByText('Approve Signoffs')).toBeInTheDocument();
-    expect(screen.getByText('Close & Delete Pins')).toBeInTheDocument();
-    expect(screen.getByText('Post Comments')).toBeInTheDocument();
-    expect(screen.getByText('Upload Docs')).toBeInTheDocument();
-    expect(screen.getByText('Upload Drawing Sets')).toBeInTheDocument();
-    expect(screen.getByText('Export PDF & CSV')).toBeInTheDocument();
-    expect(screen.getByText('Invite & Manage Team')).toBeInTheDocument();
     expect(screen.getByText('Admin Settings')).toBeInTheDocument();
 
-    // Admin Settings safeguard for admin is locked
-    const adminLockBox = screen.getByLabelText('Admin Settings for Facility Administrator');
-    expect(adminLockBox).toBeDisabled();
-    expect(adminLockBox).toBeChecked();
+    const adminLock = screen.getByLabelText('Admin Settings for Facility Administrator');
+    expect(adminLock).toBeDisabled();
+    expect(adminLock).toBeChecked();
 
-    // Toggle capability & save to backend API
     const exportForInspector = screen.getByLabelText('Export PDF & CSV for Field Inspector');
     expect(exportForInspector).not.toBeChecked();
     fireEvent.click(exportForInspector);
-    expect(exportForInspector).toBeChecked();
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save permissions' }));
+    await waitFor(() => expect(api.saveRolePermissions).toHaveBeenCalledTimes(1));
 
-    fireEvent.click(screen.getByRole('button', { name: /Save Permissions Matrix/i }));
-    await waitFor(() => {
-      expect(api.saveRolePermissions).toHaveBeenCalledTimes(1);
-    });
-
-    // Reset restores canonical defaults
-    fireEvent.click(screen.getByRole('button', { name: /Reset to Defaults/i }));
-    await waitFor(() => {
-      expect(api.resetRolePermissions).toHaveBeenCalledTimes(1);
-    });
+    fireEvent.click(screen.getByRole('button', { name: /Reset to defaults/ }));
+    await waitFor(() => expect(api.resetRolePermissions).toHaveBeenCalledTimes(1));
     expect(screen.getByLabelText('Export PDF & CSV for Field Inspector')).not.toBeChecked();
   });
 
-  it('hides Role Permissions tab and RBAC matrix when logged in as non-admin', () => {
-    const nonAdminUser = {
-      ...mockCurrentUser,
-      role: 'sub_contractor'
-    };
-
-    render(
-      <SettingsPage
-        currentUser={nonAdminUser}
-        onUpdateUser={mockOnUpdateUser}
-        onSaveProject={mockOnSaveProject}
-      />
-    );
-
-    expect(screen.queryByRole('button', { name: /Role Permissions/i })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Role-Based Access Control \(RBAC\)/i)).not.toBeInTheDocument();
-  });
-
-  it('displays live IndexedDB cache stats instead of mock 14 and purges cache', async () => {
-    render(
-      <SettingsPage
-        currentUser={mockCurrentUser}
-        onUpdateUser={mockOnUpdateUser}
-        onSaveProject={mockOnSaveProject}
-      />
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: /Offline & Sync/i }));
-
-    expect(await screen.findByText('3 Sheets Cached')).toBeInTheDocument();
-    expect(screen.getByText('2 Mutations Queued')).toBeInTheDocument();
-    expect(screen.queryByText('14 Sheets Cached')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /Purge Cache/i }));
-
-    await waitFor(() => {
-      expect(api.purgeOfflineCache).toHaveBeenCalledTimes(1);
-    });
-    expect(await screen.findByText('0 Sheets Cached')).toBeInTheDocument();
+  it('hides permissions from non-admins', () => {
+    renderPage({ currentUser: { ...admin, role: 'sub_contractor' } });
+    expect(screen.queryByRole('button', { name: /^Permissions/ })).not.toBeInTheDocument();
   });
 });
-

@@ -140,7 +140,8 @@
 }
 
 /* Domain Group Header Row */
-.rbac-group-row td {
+.rbac-group-row > th,
+.rbac-group-row > td {
   background-color: var(--surface-muted, var(--surface-muted));
   border-top: 1px solid var(--border, var(--graphite-14));
   border-bottom: 1px solid var(--border-subtle, var(--graphite-08));
@@ -235,6 +236,7 @@
 }
 
 /* Summary Footer Row */
+.rbac-table tfoot th,
 .rbac-table tfoot td {
   background-color: var(--surface-muted);
   border-top: 1.5px solid var(--border, var(--graphite-14));
@@ -289,3 +291,9 @@
     height: 44px;
   }
 }
+
+/* Row headers are <th scope="row"> for screen readers; keep them looking like cells */
+.rbac-cap-cell,
+.rbac-foot-label,
+.rbac-group-row > th { text-align: left; }
+.rbac-cap-cell { font-weight: inherit; }

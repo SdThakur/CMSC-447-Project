@@ -621,6 +621,8 @@
 .sync-badge[data-state='synced']  { border: 1px solid #BBF7D0; background: #F0FDF4; color: #15803D; }
 .sync-badge[data-state='syncing'] { border: 1px solid #FDE68A; background: #FFFBEB; color: var(--hivis-ink); }
 .sync-badge[data-state='offline'] { border: 1px solid #FECACA; background: #FEF2F2; color: #B91C1C; }
+.sync-badge[data-state='waiting'] { border: 1px solid var(--hold); background: var(--hold-tint); color: var(--hold); cursor: pointer; font: inherit; }
+.sync-badge[data-state='waiting']:focus-visible { outline: 3px solid var(--blueline); outline-offset: 2px; }
 .sync-badge__dot { width: 6px; height: 6px; border-radius: 50%; background: #16A34A; }
 .sync-badge__spin { animation: appshell-spin 1s linear infinite; }
 

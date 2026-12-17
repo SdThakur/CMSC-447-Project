@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import {
   X,
   ZoomIn,
@@ -8,6 +8,7 @@ import {
   Download,
   Image as ImageIcon
 } from 'lucide-react';
+import { usePinchZoom } from '../hooks/usePinchZoom';
 import './PhotoZoomLightbox.css';
 
 export default function PhotoZoomLightbox({
@@ -18,11 +19,8 @@ export default function PhotoZoomLightbox({
   createdAt = '',
   onClose
 }) {
-  const [scale, setScale] = useState(1.0);
-  const [position, setPosition] = useState({ x: 0, y: 0 });
-  const [isDragging, setIsDragging] = useState(false);
-  const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
-  const containerRef = useRef(null);
+  const zoom = usePinchZoom({ min: 1, max: 8 });
+  const scale = zoom.view.scale;
 
   // Close on Escape
   useEffect(() => {
@@ -33,36 +31,9 @@ export default function PhotoZoomLightbox({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  // Wheel zoom
-  const handleWheel = (e) => {
-    e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.15 : 0.85;
-    setScale((prev) => Math.max(0.5, Math.min(8.0, prev * factor)));
-  };
-
-  // Drag pan
-  const handleMouseDown = (e) => {
-    if (e.button !== 0) return;
-    setIsDragging(true);
-    setDragStart({ x: e.clientX - position.x, y: e.clientY - position.y });
-  };
-
-  const handleMouseMove = (e) => {
-    if (!isDragging) return;
-    setPosition({
-      x: e.clientX - dragStart.x,
-      y: e.clientY - dragStart.y
-    });
-  };
-
-  const handleMouseUp = () => setIsDragging(false);
-
-  const handleZoomIn = () => setScale((s) => Math.min(8.0, s * 1.25));
-  const handleZoomOut = () => setScale((s) => Math.max(0.5, s * 0.8));
-  const handleReset = () => {
-    setScale(1.0);
-    setPosition({ x: 0, y: 0 });
-  };
+  const handleZoomIn = () => zoom.zoomBy(1.25);
+  const handleZoomOut = () => zoom.zoomBy(0.8);
+  const handleReset = zoom.reset;
 
   const handleDownload = async (e) => {
     e.stopPropagation();
@@ -89,7 +60,7 @@ export default function PhotoZoomLightbox({
   };
 
   return (
-    <div className="photo-lightbox-backdrop" onClick={onClose}>
+    <div className="photo-lightbox-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label={title}>
       <div className="photo-lightbox-modal" onClick={(e) => e.stopPropagation()}>
         {/* Header HUD */}
         <div className="photo-lightbox-header">
@@ -116,8 +87,10 @@ export default function PhotoZoomLightbox({
 
             {/* Close Button */}
             <button
+              type="button"
               className="photo-lightbox-btn ghost"
               onClick={onClose}
+              aria-label="Close photo"
               title="Close (Esc)"
             >
               <X size={17} />
@@ -126,39 +99,27 @@ export default function PhotoZoomLightbox({
         </div>
 
         {/* Zoom & Pan Viewport */}
-        <div
-          ref={containerRef}
-          className="photo-lightbox-viewport"
-          onWheel={handleWheel}
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-          onMouseLeave={handleMouseUp}
-          style={{ cursor: isDragging ? 'grabbing' : (scale > 1 ? 'grab' : 'default') }}
-        >
+        <div className="photo-lightbox-viewport" {...zoom.bind}>
           <img
             src={imageUrl}
             alt={title}
             className="photo-lightbox-img"
             draggable={false}
-            style={{
-              transform: `translate(${position.x}px, ${position.y}px) scale(${scale})`,
-              transformOrigin: 'center center'
-            }}
+            style={zoom.style}
           />
         </div>
 
         {/* Floating Zoom HUD Controls */}
         <div className="photo-lightbox-hud">
-          <button className="photo-hud-btn" onClick={handleZoomOut} title="Zoom Out (-)">
+          <button type="button" className="photo-hud-btn" onClick={handleZoomOut} aria-label="Zoom out" title="Zoom out">
             <ZoomOut size={15} />
           </button>
           <span className="photo-hud-zoom-text">{Math.round(scale * 100)}%</span>
-          <button className="photo-hud-btn" onClick={handleZoomIn} title="Zoom In (+)">
+          <button type="button" className="photo-hud-btn" onClick={handleZoomIn} aria-label="Zoom in" title="Zoom in">
             <ZoomIn size={15} />
           </button>
           <div className="photo-hud-divider" />
-          <button className="photo-hud-btn" onClick={handleReset} title="Reset Zoom / Fit">
+          <button type="button" className="photo-hud-btn" onClick={handleReset} aria-label="Fit photo" title="Fit photo">
             <RotateCcw size={15} />
           </button>
           {uploadedBy && (

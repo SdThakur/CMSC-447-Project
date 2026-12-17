@@ -1,3 +1,4 @@
+import { formatBytes, fileKind, sheetDisplayName, sheetSizeLabel } from '../utils/documentFormat';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   FileText,
@@ -46,8 +47,8 @@ const DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
 });
 
 function formatSheetSubtitle(sheet) {
-  const parts = [sheet.building_name, sheet.floor_level, sheet.version].filter(Boolean);
-  return parts.join(' · ') || sheet.file_name || 'Linked Blueprint Sheet';
+  const file = String(sheet.file_name || sheet.file_path || '').split(/[\/]/).pop();
+  return [file, sheet.version].filter(Boolean).join(' · ') || 'Drawing sheet';
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -67,33 +68,23 @@ function formatDocumentDate(value) {
   return DATE_FORMATTER.format(parsed);
 }
 
-function formatFileSize(bytes, preformatted) {
-  if (preformatted) return preformatted;
-  const total = Number(bytes || 0);
-  if (total >= 1024 * 1024) {
-    return `${(total / (1024 * 1024)).toFixed(1)} MB`;
-  }
-  return `${Math.max(1, Math.round(total / 1024))} KB`;
-}
+const KIND_VISUAL = {
+  pdf: { Icon: FileText, badgeClass: 'documents-file-badge--pdf', label: 'PDF' },
+  image: { Icon: FileImage, badgeClass: 'documents-file-badge--image', label: 'Image' },
+  spreadsheet: { Icon: FileSpreadsheet, badgeClass: 'documents-file-badge--sheet-data', label: 'Spreadsheet' },
+  cad: { Icon: FileCode, badgeClass: 'documents-file-badge--cad', label: 'CAD file' },
+  other: { Icon: FileText, badgeClass: '', label: 'File' },
+};
 
+/** Icon follows the real file type, for documents and drawing sheets alike. */
 function getFileVisual(doc) {
-  if (doc._kind === 'sheet') {
-    return { Icon: Layers, badgeClass: 'documents-file-badge--sheet' };
-  }
-  const ext = (doc.file_name || doc.name || '').split('.').pop()?.toLowerCase() || '';
-  if (ext === 'pdf') {
-    return { Icon: FileText, badgeClass: 'documents-file-badge--pdf' };
-  }
-  if (['xlsx', 'xls', 'csv', 'ods'].includes(ext)) {
-    return { Icon: FileSpreadsheet, badgeClass: 'documents-file-badge--sheet-data' };
-  }
-  if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext)) {
-    return { Icon: FileImage, badgeClass: 'documents-file-badge--image' };
-  }
-  if (['dwg', 'dxf', 'rvt', 'ifc', 'cad'].includes(ext)) {
-    return { Icon: FileCode, badgeClass: 'documents-file-badge--cad' };
-  }
-  return { Icon: FileText, badgeClass: '' };
+  const source = doc._kind === 'sheet'
+    ? (doc._sheet?.file_name || doc._sheet?.file_path)
+    : (doc.file_name || doc.name || doc.file_type);
+  let kind = fileKind(source);
+  if (kind === 'other' && doc.file_type) kind = fileKind(doc.file_type);
+  if (kind === 'other' && doc._kind === 'sheet') kind = 'pdf';
+  return KIND_VISUAL[kind];
 }
 
 export default function DocumentsPage({
@@ -269,13 +260,13 @@ export default function DocumentsPage({
       id: `sheet-${s.id}`,
       _sheet: s,
       _kind: 'sheet',
-      name: s.sheet_number ? `${s.sheet_number} — ${s.building_name || s.name || 'Drawing Sheet'}` : (s.name || 'Drawing Sheet'),
+      name: sheetDisplayName(s),
       file_name: formatSheetSubtitle(s),
       category: 'Drawing Sets',
       uploaded_by: formatUploaderName(s.uploaded_by, s.uploaded_by_name, 'CAD Team'),
       uploaderLabel: formatUploaderName(s.uploaded_by, s.uploaded_by_name, 'CAD Team'),
       created_at: s.created_at,
-      sizeFormatted: s.page_count > 1 ? `${s.page_count} pages` : 'Blueprint Sheet',
+      sizeLabel: sheetSizeLabel(s),
     }));
     return [...docItems, ...sheetItems];
   }, [documents, sheets]);
@@ -489,18 +480,22 @@ export default function DocumentsPage({
               {filteredItems.map((doc) => {
                 const isSheet = doc._kind === 'sheet';
                 const isBusy = busyDocId === doc.id;
-                const { Icon, badgeClass } = getFileVisual(doc);
+                const { Icon, badgeClass, label } = getFileVisual(doc);
                 const categoryName = doc.category || 'General';
                 const categoryModifier = CATEGORY_BADGE_MAP[categoryName] || '';
-                const sizeLabel = formatFileSize(doc.file_size_bytes, doc.sizeFormatted);
+                const sizeLabel = isSheet
+                  ? doc.sizeLabel
+                  : (Number(doc.file_size_bytes ?? doc.size) > 0
+                    ? formatBytes(doc.file_size_bytes ?? doc.size)
+                    : (doc.sizeFormatted && doc.sizeFormatted !== '0 B' ? doc.sizeFormatted : '—'));
                 const dateLabel = formatDocumentDate(doc.created_at);
 
                 return (
                   <tr key={doc.id} className={isSheet ? 'is-sheet-row' : undefined}>
                     <td className="documents-col-name">
                       <div className="documents-file-cell">
-                        <div className={`documents-file-badge ${badgeClass}`} aria-hidden="true">
-                          <Icon size={17} strokeWidth={1.85} />
+                        <div className={`documents-file-badge ${badgeClass}`} role="img" aria-label={label} title={label}>
+                          <Icon size={17} strokeWidth={1.85} aria-hidden="true" />
                         </div>
                         <div className="documents-file-meta">
                           <div className="documents-file-name">{doc.name}</div>
@@ -758,7 +753,7 @@ export default function DocumentsPage({
                   <div className="documents-file-summary__text">
                     <span className="documents-file-summary__name">{selectedFile?.name}</span>
                     <span className="documents-file-summary__size">
-                      {((selectedFile?.size || 0) / 1024).toFixed(1)} KB
+                      {formatBytes(selectedFile?.size)}
                     </span>
                   </div>
                 </div>

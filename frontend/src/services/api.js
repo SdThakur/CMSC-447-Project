@@ -288,6 +288,21 @@ export const api = {
     }
   },
 
+  async updateProject(projectId, payload) {
+    const res = await authFetch(`${BASE_URL}/projects/${projectId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      const detail = await res.json().catch(() => ({}));
+      throw new Error(detail.detail || 'Could not save the project.');
+    }
+    const updated = await res.json();
+    try { await localDb.projects.put(updated); } catch { /* cache is best effort */ }
+    return updated;
+  },
+
   async createProject(payload) {
     const res = await authFetch(`${BASE_URL}/projects`, {
       method: 'POST',
