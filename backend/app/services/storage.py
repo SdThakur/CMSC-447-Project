@@ -365,7 +365,7 @@ def _upload_to_supabase(
             try:
                 bucket_req = urllib.request.Request(
                     f"{base_url}/storage/v1/bucket",
-                    data=json.dumps({"id": bucket, "name": bucket, "public": True}).encode("utf-8"),
+                    data=json.dumps({"id": bucket, "name": bucket, "public": False}).encode("utf-8"),
                     headers={
                         "Authorization": f"Bearer {service_key}",
                         "apikey": service_key,

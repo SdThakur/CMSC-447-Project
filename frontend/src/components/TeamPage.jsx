@@ -404,7 +404,7 @@ export default function TeamPage({ currentUser, projects = [] }) {
 
   const getPresenceDot = (presence) => {
     if (presence === 'on_site') return { color: '#16A34A', text: 'On site' };
-    if (presence === 'away') return { color: '#D97706', text: 'Away' };
+    if (presence === 'away') return { color: 'var(--amber)', text: 'Away' };
     return { color: '#71717A', text: 'Offline' };
   };
 

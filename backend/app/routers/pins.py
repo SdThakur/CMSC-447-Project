@@ -14,7 +14,6 @@ routers/pins.py — Full CRUD for punch-list pins (v1 API):
   GET  /api/projects/:id/photos
   GET  /api/pins/:id/audit-logs
 """
-import json
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -530,6 +529,10 @@ async def update_pin_status(pin_id: str, body: dict, current_user: dict = Depend
     pin = execute_one("SELECT * FROM pins WHERE id=:id", {"id": pin_id})
     if not pin:
         raise HTTPException(404, "Pin not found")
+    if not can_user_access_project(current_user, str(pin.get("project_id"))):
+        raise HTTPException(403, "Forbidden: You do not have access to this project.")
+    if not isinstance(body.get("status"), str) or not body["status"].strip():
+        raise HTTPException(400, "status is required")
     check = validate_status_transition(current_user, pin, body.get("status", ""))
     if not check["valid"]:
         raise HTTPException(403, check["message"])
@@ -641,6 +644,8 @@ async def assign_pin(pin_id: str, body: dict, current_user: dict = Depends(get_c
     pin = execute_one("SELECT * FROM pins WHERE id=:id", {"id": pin_id})
     if not pin:
         raise HTTPException(404, "Pin not found")
+    if not can_user_access_project(current_user, str(pin.get("project_id"))):
+        raise HTTPException(403, "Forbidden: You do not have access to this project.")
     if not has_permission(current_user, "pin.assign"):
         raise HTTPException(403, "Forbidden: Subcontractors cannot delegate or reassign punch items.")
 
@@ -739,6 +744,8 @@ async def delete_pin(pin_id: str, current_user: dict = Depends(get_current_user)
     pin = execute_one("SELECT * FROM pins WHERE id=:id", {"id": pin_id})
     if not pin:
         raise HTTPException(404, "Pin not found")
+    if not can_user_access_project(current_user, str(pin.get("project_id"))):
+        raise HTTPException(403, "Forbidden: You do not have access to this project.")
     if not has_permission(current_user, "pin.delete"):
         raise HTTPException(403, "Forbidden: Your role does not have permission to delete punch items.")
     existing_photos = execute_query("SELECT url, thumbnail_url FROM pin_photos WHERE pin_id=:id", {"id": pin_id})

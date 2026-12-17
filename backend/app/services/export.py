@@ -76,8 +76,13 @@ def _load_bytes_from_source(raw_path: str | None) -> tuple[bytes | None, str]:
         return None, ""
     if raw_path.startswith(("http://", "https://")):
         ext = Path(raw_path.split("?", 1)[0]).suffix.lower()
+        from .file_signing import server_download_url
+
+        fetch_url = server_download_url(raw_path)
+        if not fetch_url:
+            return None, ext
         try:
-            req = urllib.request.Request(raw_path, headers={"User-Agent": "PunchListPro-Export/1.0"})
+            req = urllib.request.Request(fetch_url, headers={"User-Agent": "PunchListPro-Export/1.0"})
             with urllib.request.urlopen(req, timeout=15) as resp:
                 return resp.read(), ext
         except Exception:
@@ -93,7 +98,7 @@ def _load_bytes_from_source(raw_path: str | None) -> tuple[bytes | None, str]:
 
 def _load_sheet_pil_image(sheet: dict, target_w: int = 1400, target_h: int = 900):
     """Load actual PDF/raster blueprint image if available, else draw CAD grid canvas."""
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw
 
     image_exts = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff", ".tif"}
 
@@ -1420,7 +1425,6 @@ def generate_project_excel(
     amber_fill = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid")
     stripe_fill = PatternFill(start_color="F8F7F4", end_color="F8F7F4", fill_type="solid")
     header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
-    section_font = Font(name="Calibri", size=12, bold=True, color="18181B")
     bold_font = Font(name="Calibri", size=11, bold=True, color="18181B")
     body_font = Font(name="Calibri", size=11, color="18181B")
     thin_side = Side(style="thin", color="DCD5C8")

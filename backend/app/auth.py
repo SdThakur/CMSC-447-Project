@@ -11,9 +11,11 @@ Flow:
   5. Enforces account lifecycle status (active, pending_approval, pending_invitation,
      pending_password_reset, suspended, rejected) and first-login password reset.
 
-Legacy fallback:
-  The old local JWT path (signed with JWT_SECRET) still works so that
-  demo/seed users created before Supabase integration continue to function.
+Local tokens:
+  Tokens signed with JWT_SECRET (backend email/password login and read-only demo
+  sessions) are also accepted, but only for users that exist in the database.
+
+There is no unauthenticated fallback: a missing, invalid or expired token is a 401.
 """
 import hashlib
 from datetime import datetime, timedelta, timezone
@@ -24,10 +26,9 @@ import urllib.request
 import urllib.error
 import json
 
-from fastapi import Depends, HTTPException, Query, Request, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError, jwt
-from sqlalchemy.orm import Session
+import jwt
 
 from .config import settings
 from .database import execute_one
@@ -152,12 +153,20 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Legacy JWT helpers (for local demo tokens only)
+# Local JWT helpers (backend password login and read-only demo sessions)
 # ---------------------------------------------------------------------------
 
-def create_token(payload: dict) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(days=settings.JWT_EXPIRES_DAYS)
-    data = {**payload, "exp": expire}
+# Only identity claims go into a token. Role, company and status are always read
+# from the database, so a token can never grant more than the user row allows.
+_TOKEN_CLAIMS = ("id", "email", "demo")
+
+
+def create_token(payload: dict, expires_delta: Optional[timedelta] = None) -> str:
+    expire = datetime.now(timezone.utc) + (expires_delta or timedelta(days=settings.JWT_EXPIRES_DAYS))
+    data = {k: payload[k] for k in _TOKEN_CLAIMS if payload.get(k) is not None}
+    if "id" in data:
+        data["id"] = str(data["id"])
+    data["exp"] = expire
     return jwt.encode(data, settings.JWT_SECRET, algorithm=ALGORITHM)
 
 
@@ -235,137 +244,125 @@ def _hydrate_user_dict(user: dict) -> dict:
     return user
 
 
+_UNAUTHORIZED_HEADERS = {"WWW-Authenticate": "Bearer"}
+_SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+
+# What a read-only demo session may call. Everything else (team directory, users,
+# companies, audit logs, reports, exports) is refused, and project-scoped routes are
+# further limited to DEMO_PROJECT_ID by permissions.can_user_access_project.
+_DEMO_ALLOWED_PREFIXES = (
+    "/api/auth/me",
+    "/api/projects",
+    "/api/sheets",
+    "/api/pins",
+    "/api/markups",
+    "/api/documents",
+    "/api/rbac",
+)
+
+
+def _unauthorized(detail: str = "Authentication required") -> HTTPException:
+    return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail, headers=_UNAUTHORIZED_HEADERS)
+
+
+def _user_from_local_token(raw_token: str) -> Optional[dict]:
+    """Resolve a JWT_SECRET-signed token to its database user. None if not a valid local token."""
+    try:
+        decoded = decode_token(raw_token)
+    except jwt.PyJWTError:
+        return None
+
+    user = None
+    user_id = decoded.get("id")
+    if user_id:
+        user = execute_one(f"{USER_AUTH_SELECT} WHERE CAST(u.id AS TEXT)=:id", {"id": str(user_id)})
+    if not user and decoded.get("email"):
+        user = execute_one(
+            f"{USER_AUTH_SELECT} WHERE LOWER(u.email)=LOWER(:email)", {"email": decoded.get("email")}
+        )
+    if not user:
+        # Signature is valid but the account no longer exists: never trust token claims as a user.
+        raise _unauthorized("Account not found")
+
+    _hydrate_user_dict(user)
+    if decoded.get("demo"):
+        if not settings.DEMO_MODE_ENABLED or (user.get("email") or "").lower() != settings.DEMO_USER_EMAIL:
+            raise _unauthorized("Demo session is not available")
+        user["is_demo"] = True
+        user["role"] = "owner"  # read-only executive view
+    return user
+
+
+def _user_from_supabase_token(raw_token: str) -> Optional[dict]:
+    supabase_claims = _verify_supabase_token(raw_token)
+    if not supabase_claims:
+        return None
+    uid = supabase_claims["supabase_uid"]
+    email = supabase_claims["email"]
+
+    # Look up by supabase_uid first (fastest after first login)
+    user = execute_one(f"{USER_AUTH_SELECT} WHERE u.supabase_uid=:uid", {"uid": uid})
+    # Fallback: look up by email (links existing seed users on first Supabase login)
+    if not user and email:
+        user = execute_one(f"{USER_AUTH_SELECT} WHERE LOWER(u.email)=LOWER(:email)", {"email": email})
+        if user:
+            try:
+                from .database import execute_write
+                execute_write("UPDATE users SET supabase_uid=:uid WHERE id=:id", {"uid": uid, "id": user["id"]})
+            except Exception:
+                pass  # non-fatal
+    if user:
+        return _hydrate_user_dict(user)
+
+    # Supabase user exists but has no local row → minimal profile pending approval
+    return {
+        "id": f"supa-{uid[:8]}",
+        "supabase_uid": uid,
+        "email": email,
+        "role": "sub_contractor",
+        "name": email.split("@")[0],
+        "company_id": None,
+        "status": "pending_approval",
+        "must_reset_password": False,
+    }
+
+
+def authenticate_token(raw_token: Optional[str], request: Optional[Request] = None) -> dict:
+    """
+    Resolve a bearer token to an active user, or raise 401/403.
+
+    Used by the REST dependency below and by the Socket.IO connect handler.
+    """
+    if not raw_token:
+        raise _unauthorized()
+
+    user = _user_from_local_token(raw_token) or _user_from_supabase_token(raw_token)
+    if not user:
+        raise _unauthorized("Invalid or expired token")
+
+    enforce_account_status(user, request)
+
+    if user.get("is_demo") and request is not None:
+        if request.method not in _SAFE_METHODS:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "The demo workspace is read-only.")
+        path = request.url.path
+        if not any(path == p or path.startswith(p + "/") or path.startswith(p + "?") for p in _DEMO_ALLOWED_PREFIXES):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Not available in the demo workspace.")
+        if "/export" in path:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Not available in the demo workspace.")
+    return user
+
+
 def get_current_user(
     request: Request = None,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(_bearer),
-    token: Optional[str] = Query(default=None),
 ) -> dict:
     """
-    Accepts Bearer header OR ?token= query param (for file download links).
+    FastAPI dependency: requires `Authorization: Bearer <token>`.
 
-    Auth priority:
-      1. Legacy local JWT → instant in-memory verify + indexed single-join DB check
-      2. Supabase token → 45s cached /auth/v1/user verification + indexed single-join DB check
+    Tokens are never accepted from the query string (they would leak into logs and
+    browser history); file links use short-lived signed URLs instead (see
+    services/file_signing.py).
     """
-    raw_token = None
-    if credentials:
-        raw_token = credentials.credentials
-    elif token:
-        raw_token = token
-
-    if not raw_token:
-        # Look up the default admin by email
-        default_user = execute_one(
-            f"{USER_AUTH_SELECT} WHERE LOWER(u.email) = 'uw61778@umbc.edu'"
-        )
-        if not default_user:
-            # Fallback: any admin user
-            default_user = execute_one(
-                f"{USER_AUTH_SELECT} WHERE u.role = 'admin' LIMIT 1"
-            )
-        if default_user:
-            default_user.setdefault("company_id", "cmp-gc-1")
-            _hydrate_user_dict(default_user)
-            enforce_account_status(default_user, request)
-            return default_user
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required",
-        )
-
-    # ── 1. Fast-path: local JWT (instant in-memory check, zero network/DNS latency) ──
-    try:
-        decoded = decode_token(raw_token)
-    except Exception:
-        decoded = None
-
-    if decoded:
-        user = None
-        user_id = decoded.get("id")
-        if user_id:
-            try:
-                user = execute_one(f"{USER_AUTH_SELECT} WHERE CAST(u.id AS TEXT)=:id", {"id": str(user_id)})
-            except Exception:
-                user = None
-
-        if not user and decoded.get("email"):
-            try:
-                user = execute_one(
-                    f"{USER_AUTH_SELECT} WHERE LOWER(u.email)=LOWER(:email)",
-                    {"email": decoded.get("email")},
-                )
-            except Exception:
-                user = None
-
-        if user:
-            if not user.get("company_id") and decoded.get("company_id"):
-                user["company_id"] = decoded.get("company_id")
-            _hydrate_user_dict(user)
-        else:
-            user = {k: v for k, v in decoded.items() if k != "exp"}
-            _hydrate_user_dict(user)
-
-        enforce_account_status(user, request)
-        return user
-
-    # ── 2. External auth: verify Supabase token ──────────────────────────────
-    supabase_claims = _verify_supabase_token(raw_token)
-    if supabase_claims:
-        uid = supabase_claims["supabase_uid"]
-        email = supabase_claims["email"]
-
-        # Look up by supabase_uid first (fastest after first login)
-        user = execute_one(
-            f"{USER_AUTH_SELECT} WHERE u.supabase_uid=:uid", {"uid": uid}
-        )
-        # Fallback: look up by email (links existing seed users on first Supabase login)
-        if not user and email:
-            user = execute_one(
-                f"{USER_AUTH_SELECT} WHERE LOWER(u.email)=LOWER(:email)", {"email": email}
-            )
-            if user:
-                # Write the supabase_uid onto the existing row for future fast lookups
-                try:
-                    from .database import execute_write
-                    execute_write(
-                        "UPDATE users SET supabase_uid=:uid WHERE id=:id",
-                        {"uid": uid, "id": user["id"]},
-                    )
-                except Exception:
-                    pass  # non-fatal
-
-        if user:
-            _hydrate_user_dict(user)
-            enforce_account_status(user, request)
-            return user
-
-        # Supabase user exists but has no local row → return minimal profile with pending_approval
-        unapproved = {
-            "id": f"supa-{uid[:8]}",
-            "supabase_uid": uid,
-            "email": email,
-            "role": "sub_contractor",
-            "name": email.split("@")[0],
-            "company_id": None,
-            "status": "pending_approval",
-            "must_reset_password": False,
-        }
-        enforce_account_status(unapproved, request)
-        return unapproved
-
-    # ── 3. Fallback for demo dev mode if token was provided ──────────────────
-    default_user = execute_one("SELECT * FROM users WHERE LOWER(email) = 'uw61778@umbc.edu'")
-    if not default_user:
-        default_user = execute_one("SELECT * FROM users WHERE role = 'admin' LIMIT 1")
-    if default_user:
-        default_user.pop("password_hash", None)
-        default_user.setdefault("company_id", "cmp-gc-1")
-        default_user.setdefault("status", "active")
-        default_user.setdefault("must_reset_password", False)
-        enforce_account_status(default_user, request)
-        return default_user
-
-    raise HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
-        detail="Invalid or expired token",
-    )
+    raw_token = credentials.credentials if credentials else None
+    return authenticate_token(raw_token, request)

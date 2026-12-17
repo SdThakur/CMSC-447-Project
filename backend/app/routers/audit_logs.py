@@ -13,8 +13,8 @@ from pydantic import BaseModel
 
 from ..auth import get_current_user
 from ..database import execute_query, execute_write
-from ..permissions import has_permission
-from ..sio import sio
+from ..permissions import can_user_access_project, has_permission
+from ..sio import STAFF_ROOM, sio
 
 router = APIRouter(tags=["audit_logs"])
 
@@ -51,6 +51,21 @@ def get_persisted_audit_logs(
         sql = "SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT :limit"
 
     rows = execute_query(sql, params)
+
+    # Admins and owners see everything; everyone else only sees entries for projects
+    # they can access (system-wide entries without a project are admin-only).
+    if current_user.get("role") not in ("admin", "owner") or current_user.get("is_demo"):
+        allowed: dict[str, bool] = {}
+
+        def _visible(pid) -> bool:
+            if not pid:
+                return False
+            key = str(pid)
+            if key not in allowed:
+                allowed[key] = can_user_access_project(current_user, key)
+            return allowed[key]
+
+        rows = [r for r in rows if _visible(r.get("project_id"))]
 
     # Transform database columns to format expected by dashboard
     transformed = []
@@ -155,8 +170,8 @@ async def record_audit_log(
         "bg": "#DBEAFE" if category_str == "Projects" else "#EDE9FE" if category_str == "Blueprints" else "#FEF3C7" if category_str == "Assignments" else "#DCFCE7" if category_str == "Team" else "#D1FAE5"
     }
 
-    # Broadcast real-time to all connected users
-    await sio.emit("audit:log", log_entry)
+    # Live feed for admins and owners only; others see project entries on refresh
+    await sio.emit("audit:log", log_entry, room=STAFF_ROOM)
 
     return log_entry
 

@@ -95,7 +95,7 @@ export default function PhotoZoomLightbox({
         <div className="photo-lightbox-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div className="photo-lightbox-badge">
-              <ImageIcon size={15} color="#D97706" />
+              <ImageIcon size={15} color="var(--amber)" />
             </div>
             <div>
               <h3 className="photo-lightbox-title">{title}</h3>

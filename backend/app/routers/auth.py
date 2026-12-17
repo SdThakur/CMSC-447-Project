@@ -8,14 +8,12 @@ routers/auth.py — Authentication, Onboarding, and Lifecycle Management:
   - POST /api/auth/complete-onboarding (first-login password setup)
 """
 import uuid
-import secrets
 import re
 import base64
-from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Depends, Query, Request
+from fastapi import APIRouter, HTTPException, Depends, Query
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
@@ -24,13 +22,13 @@ from ..auth import (
     verify_password,
     hash_password,
     get_current_user,
-    _get_supabase_client,
     sanitize_avatar_url,
     invalidate_team_and_lookup_caches,
 )
 from ..config import settings
 from ..database import execute_one, execute_write, add_audit_log
 from ..services.storage import get_writable_uploads_dir, upload_to_supabase_storage
+from ..services.file_signing import local_path_for_ref, ref_for_url
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -140,8 +138,36 @@ def supabase_callback(current_user: dict = Depends(get_current_user)):
     return current_user
 
 
+_PRIVATE_USER_FIELDS = {"password_hash", "invitation_token", "invitation_expires_at", "supabase_uid"}
+
+
 # ---------------------------------------------------------------------------
-# POST /api/auth/login  (legacy & demo accounts)
+# POST /api/auth/demo-session  (read-only public demo, off unless DEMO_MODE_ENABLED)
+# ---------------------------------------------------------------------------
+
+@router.post("/demo-session")
+def demo_session():
+    """
+    Issue a 2-hour, read-only token for the demo account.
+
+    Requires DEMO_MODE_ENABLED=true, DEMO_PROJECT_ID set, and an existing user row
+    with email DEMO_USER_EMAIL. The token can only read DEMO_PROJECT_ID (see
+    permissions.can_user_access_project and auth.authenticate_token).
+    """
+    if not settings.DEMO_MODE_ENABLED or not settings.DEMO_PROJECT_ID:
+        raise HTTPException(404, "The public demo is not available.")
+    demo_user = execute_one(
+        "SELECT id, email FROM users WHERE LOWER(email)=LOWER(:email)", {"email": settings.DEMO_USER_EMAIL}
+    )
+    if not demo_user:
+        raise HTTPException(404, "The public demo is not available.")
+    token = create_token({"id": demo_user["id"], "email": demo_user["email"], "demo": True},
+                         expires_delta=timedelta(hours=2))
+    return {"token": token, "project_id": settings.DEMO_PROJECT_ID}
+
+
+# ---------------------------------------------------------------------------
+# POST /api/auth/login  (backend email/password accounts)
 # ---------------------------------------------------------------------------
 
 @router.post("/login")
@@ -186,7 +212,7 @@ def login(body: LoginRequest):
         }
     )
 
-    safe_user = {k: v for k, v in user.items() if k != "password_hash"}
+    safe_user = {k: v for k, v in user.items() if k not in _PRIVATE_USER_FIELDS}
     safe_user["company_type"] = company.get("type") if company else user.get("role")
 
     return {"token": token, "user": safe_user}
@@ -218,6 +244,7 @@ def me(current_user: dict = Depends(get_current_user)):
         "status": current_user.get("status") or "active",
         "avatar_url": avatar_url,
         "avatar": avatar_url,
+        "isDemo": bool(current_user.get("is_demo")),
     }
 
 
@@ -226,9 +253,10 @@ def me(current_user: dict = Depends(get_current_user)):
 # ---------------------------------------------------------------------------
 
 @router.get("/avatar")
-def get_avatar(uid: Optional[str] = Query(None)):
-    if not uid:
-        raise HTTPException(400, "User ID required")
+def get_avatar(uid: Optional[str] = Query(None, max_length=64)):
+    # uid becomes part of a file name: allow only plain id characters (no "/", "\\" or "..").
+    if not uid or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", uid):
+        raise HTTPException(400, "Invalid user ID")
 
     avatar_dir = get_writable_uploads_dir("avatars")
     for ext in ("jpg", "jpeg", "png", "webp"):
@@ -246,8 +274,9 @@ def get_avatar(uid: Optional[str] = Query(None)):
                 data = base64.b64decode(match.group(2))
                 return Response(content=data, media_type=media_type, headers={"Cache-Control": "public, max-age=86400"})
         elif url.startswith("/uploads/"):
-            file_path = get_writable_uploads_dir() / url.removeprefix("/uploads/")
-            if file_path.exists():
+            ref = ref_for_url(url)
+            file_path = local_path_for_ref(ref[len("local:"):]) if ref else None
+            if file_path:
                 return FileResponse(str(file_path), headers={"Cache-Control": "public, max-age=86400"})
 
     raise HTTPException(404, "Avatar not found")
@@ -502,7 +531,7 @@ def complete_onboarding(body: CompleteOnboardingRequest):
         "company_id": updated_user.get("company_id"),
     })
 
-    safe_user = {k: v for k, v in updated_user.items() if k != "password_hash"}
+    safe_user = {k: v for k, v in updated_user.items() if k not in _PRIVATE_USER_FIELDS}
     safe_user["company_type"] = company.get("type") if company else updated_user.get("role")
     invalidate_team_and_lookup_caches()
 

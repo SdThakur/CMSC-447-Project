@@ -109,7 +109,7 @@ export default function OnboardingPage({ token, onComplete, onBackToLogin }) {
           </div>
           <div>
             <div className="onboard-brand-title">
-              PunchList <span style={{ color: '#D97706' }}>PRO</span>
+              PunchList <span style={{ color: 'var(--amber)' }}>PRO</span>
             </div>
             <div className="onboard-brand-sub">First-Login Account Setup</div>
           </div>

@@ -7,9 +7,9 @@ import LoginPage from '../components/LoginPage';
 vi.mock('../services/api', () => ({
   api: {
     login: vi.fn().mockImplementation((email, password) => {
-      if (email === 'uw61778@umbc.edu' && password === 'Thakur@531') {
+      if (email === 'field.user@example.test' && password === 'not-a-real-password-1') {
         return Promise.resolve({
-          user: { id: 'usr-admin-1', email: 'uw61778@umbc.edu', role: 'admin', name: 'Satya Thakur' },
+          user: { id: 'usr-admin-1', email: 'field.user@example.test', role: 'admin', name: 'Test Admin' },
           token: 'mock-jwt-token',
         });
       }
@@ -46,21 +46,21 @@ describe('LoginPage Component', () => {
     expect(screen.queryByText(/Or continue with/i)).not.toBeInTheDocument();
   });
 
-  it('renders "Save password" option and persists credentials on login when checked', async () => {
+  it('"Remember me" keeps the email but never stores the password', async () => {
     render(<LoginPage onLogin={mockOnLogin} />);
 
-    const savePasswordCheckbox = screen.getByLabelText(/Save password/i);
-    expect(savePasswordCheckbox).toBeInTheDocument();
-    expect(savePasswordCheckbox.checked).toBe(false);
+    const rememberCheckbox = screen.getByLabelText(/Remember me/i);
+    expect(rememberCheckbox).toBeInTheDocument();
+    expect(rememberCheckbox.checked).toBe(false);
 
-    fireEvent.click(savePasswordCheckbox);
-    expect(savePasswordCheckbox.checked).toBe(true);
+    fireEvent.click(rememberCheckbox);
+    expect(rememberCheckbox.checked).toBe(true);
 
     const emailInput = screen.getByPlaceholderText(/Enter your username or email/i);
     const passwordInput = screen.getByPlaceholderText(/Enter your password/i);
 
-    fireEvent.change(emailInput, { target: { value: 'uw61778@umbc.edu' } });
-    fireEvent.change(passwordInput, { target: { value: 'Thakur@531' } });
+    fireEvent.change(emailInput, { target: { value: 'field.user@example.test' } });
+    fireEvent.change(passwordInput, { target: { value: 'not-a-real-password-1' } });
 
     const submitBtn = screen.getByRole('button', { name: /Log In/i });
     fireEvent.submit(submitBtn.closest('form'));
@@ -71,8 +71,21 @@ describe('LoginPage Component', () => {
 
     expect(localStorage.getItem('punchlist_save_creds')).toBe('true');
     const saved = JSON.parse(localStorage.getItem('punchlist_saved_creds') || '{}');
-    expect(saved.email).toBe('uw61778@umbc.edu');
-    expect(saved.password).toBe('Thakur@531');
+    expect(saved.email).toBe('field.user@example.test');
+    expect(saved.password).toBeUndefined();
+    expect(JSON.stringify(localStorage)).not.toContain('not-a-real-password-1');
+  });
+
+  it('removes a password saved by older versions', () => {
+    localStorage.setItem('punchlist_save_creds', 'true');
+    localStorage.setItem('punchlist_saved_creds', JSON.stringify({ email: 'old@example.test', password: 'legacy-secret' }));
+
+    render(<LoginPage onLogin={mockOnLogin} />);
+
+    const saved = JSON.parse(localStorage.getItem('punchlist_saved_creds') || '{}');
+    expect(saved.email).toBe('old@example.test');
+    expect(saved.password).toBeUndefined();
+    expect(screen.getByPlaceholderText(/Enter your password/i).value).toBe('');
   });
 
   it('displays error when submitting with empty email or password', async () => {
@@ -107,8 +120,8 @@ describe('LoginPage Component', () => {
     const emailInput = screen.getByPlaceholderText(/Enter your username or email/i);
     const passwordInput = screen.getByPlaceholderText(/Enter your password/i);
 
-    fireEvent.change(emailInput, { target: { value: 'uw61778@umbc.edu' } });
-    fireEvent.change(passwordInput, { target: { value: 'Thakur@531' } });
+    fireEvent.change(emailInput, { target: { value: 'field.user@example.test' } });
+    fireEvent.change(passwordInput, { target: { value: 'not-a-real-password-1' } });
 
     const submitBtn = screen.getByRole('button', { name: /Log In/i });
     fireEvent.submit(submitBtn.closest('form'));
@@ -116,7 +129,7 @@ describe('LoginPage Component', () => {
     await waitFor(() => {
       expect(mockOnLogin).toHaveBeenCalledTimes(1);
       expect(mockOnLogin).toHaveBeenCalledWith(expect.objectContaining({
-        email: 'uw61778@umbc.edu',
+        email: 'field.user@example.test',
         role: 'admin',
       }));
     });

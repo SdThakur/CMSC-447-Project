@@ -30,7 +30,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from fastapi.responses import StreamingResponse
 
 from ..auth import get_current_user
-from ..database import add_audit_log, execute_one, execute_query, execute_write, get_audit_logs, settings
+from ..database import add_audit_log, execute_one, execute_query, execute_write, get_audit_logs
 from ..permissions import can_user_access_project, has_permission
 from ..services.image_processor import process_field_photo
 from ..services.storage import (
@@ -40,7 +40,6 @@ from ..services.storage import (
     upload_to_supabase_storage,
 )
 from ..services.task_validator import (
-    CSV_COLUMN_SPEC,
     get_all_subcontractors,
     get_subcontractor,
     normalize_priority,
@@ -487,6 +486,8 @@ async def update_task_assignees(task_id: str, body: dict, current_user: dict = D
     task = execute_one("SELECT * FROM pins WHERE id=:id", {"id": task_id})
     if not task:
         raise HTTPException(404, "Task not found.")
+    if not can_user_access_project(current_user, task["project_id"]):
+        raise HTTPException(403, "Forbidden.")
 
     assignees = body.get("assignees")
     watchers = body.get("watchers")
@@ -575,6 +576,8 @@ async def upload_task_attachment(
     task = execute_one("SELECT * FROM pins WHERE id=:id", {"id": task_id})
     if not task:
         raise HTTPException(404, "Task not found.")
+    if not can_user_access_project(current_user, task["project_id"]):
+        raise HTTPException(403, "Forbidden.")
 
     file_url, thumb_url = _save_upload(file, thumbnail_file=thumbnail)
     ext = Path(file.filename or "").suffix.lower()
