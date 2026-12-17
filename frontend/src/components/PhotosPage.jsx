@@ -12,8 +12,10 @@ import {
   ArrowRight,
   Maximize2,
   Building2,
-  Layers
+  Columns2,
 } from 'lucide-react';
+import { usePinchZoom } from '../hooks/usePinchZoom';
+import { FilterBar, EmptyState } from '../ui';
 import { TRADES } from '../data/mockData';
 import { api } from '../services/api';
 import './PhotosPage.css';
@@ -58,7 +60,6 @@ function formatStageLabel(type = 'progress') {
 
 export default function PhotosPage({ project, sheets = [], punchItems = [], onSelectPunchById }) {
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(null);
-  const [lightboxZoom, setLightboxZoom] = useState(1);
   const [stageFilter, setStageFilter] = useState('all'); // 'all' | 'progress' | 'issue' | 'resolved'
   const [serverPhotos, setServerPhotos] = useState([]);
   const [loadingPhotos, setLoadingPhotos] = useState(Boolean(project?.id));
@@ -148,6 +149,7 @@ export default function PhotosPage({ project, sheets = [], punchItems = [], onSe
           room: pin.room || pin.room_location || sheet?.name || 'Site Location',
           gridLocation: pin.gridLocation || pin.grid_location || '',
           capturedBy: (typeof entry === 'object' && entry?.uploaded_by) || pin.createdBy || pin.created_by_name || 'Field Inspector',
+          createdAt: (typeof entry === 'object' && entry?.created_at) || pin.createdAt || pin.created_at || '',
           date: ((typeof entry === 'object' && entry?.created_at) || pin.createdAt || pin.created_at || '').slice(0, 10) || 'Recent',
         });
       }
@@ -182,6 +184,7 @@ export default function PhotosPage({ project, sheets = [], punchItems = [], onSe
         room: sp.location || pin?.room_location || 'Site Location',
         gridLocation: pin?.gridLocation || pin?.grid_location || '',
         capturedBy: sp.uploaded_by || 'Field Inspector',
+        createdAt: sp.created_at || '',
         date: String(sp.created_at || '').slice(0, 10) || 'Recent',
       });
     }
@@ -194,15 +197,57 @@ export default function PhotosPage({ project, sheets = [], punchItems = [], onSe
     return photos.filter((p) => p.type === stageFilter);
   }, [photos, stageFilter]);
 
+  const stageCounts = useMemo(() => {
+    const c = { all: photos.length, progress: 0, issue: 0, resolved: 0 };
+    for (const p of photos) if (c[p.type] != null) c[p.type] += 1;
+    return c;
+  }, [photos]);
+
+  // For a completion photo: the earliest issue photo of the same item (else the earliest progress photo)
+  const beforeFor = useMemo(() => {
+    const byPin = new Map();
+    for (const p of photos) {
+      if (!p.punchId) continue;
+      if (!byPin.has(p.punchId)) byPin.set(p.punchId, []);
+      byPin.get(p.punchId).push(p);
+    }
+    const map = new Map();
+    for (const list of byPin.values()) {
+      const earlier = list
+        .filter((p) => p.type !== 'resolved')
+        .sort((x, y) => String(x.createdAt).localeCompare(String(y.createdAt)));
+      const before = earlier.find((p) => p.type === 'issue') || earlier[0];
+      if (!before) continue;
+      for (const p of list) if (p.type === 'resolved') map.set(p.id, before);
+    }
+    return map;
+  }, [photos]);
+
   const activePhoto = selectedPhotoIndex !== null ? filteredPhotos[selectedPhotoIndex] : null;
+  const beforePhoto = activePhoto ? beforeFor.get(activePhoto.id) : null;
+  const [compare, setCompare] = useState(false);
+  const zoom = usePinchZoom({ min: 1, max: 6 });
+  const { reset: resetZoom } = zoom;
 
   useEffect(() => {
-    if (selectedPhotoIndex === null) return;
-    // Pre-warm full-resolution adjacent slides so Prev/Next navigation feels instant
+    resetZoom();
+  }, [selectedPhotoIndex, compare, resetZoom]);
+
+  useEffect(() => {
+    if (!beforePhoto) setCompare(false);
+  }, [beforePhoto]);
+
+  const step = (dir) => setSelectedPhotoIndex((prev) => {
+    if (prev === null || filteredPhotos.length === 0) return prev;
+    return (prev + dir + filteredPhotos.length) % filteredPhotos.length;
+  });
+
+  useEffect(() => {
+    if (selectedPhotoIndex === null) return undefined;
+    // Pre-warm adjacent full-size photos so Previous / Next feel instant
     if (typeof Image !== 'undefined' && filteredPhotos.length > 1) {
-      const prevIdx = selectedPhotoIndex > 0 ? selectedPhotoIndex - 1 : filteredPhotos.length - 1;
-      const nextIdx = selectedPhotoIndex < filteredPhotos.length - 1 ? selectedPhotoIndex + 1 : 0;
-      for (const candidate of [filteredPhotos[prevIdx], filteredPhotos[nextIdx]]) {
+      const n = filteredPhotos.length;
+      for (const candidate of [filteredPhotos[(selectedPhotoIndex - 1 + n) % n], filteredPhotos[(selectedPhotoIndex + 1) % n]]) {
         if (candidate?.url) {
           const preload = new Image();
           preload.src = candidate.url;
@@ -211,359 +256,237 @@ export default function PhotosPage({ project, sheets = [], punchItems = [], onSe
     }
     const onKeyDown = (e) => {
       if (e.key === 'Escape') setSelectedPhotoIndex(null);
-      if (e.key === 'ArrowLeft') {
-        setLightboxZoom(1);
-        setSelectedPhotoIndex(prev => (prev > 0 ? prev - 1 : filteredPhotos.length - 1));
-      }
-      if (e.key === 'ArrowRight') {
-        setLightboxZoom(1);
-        setSelectedPhotoIndex(prev => (prev < filteredPhotos.length - 1 ? prev + 1 : 0));
-      }
+      if (e.key === 'ArrowLeft') step(-1);
+      if (e.key === 'ArrowRight') step(1);
+      if (e.key === '+' || e.key === '=') zoom.zoomBy(1.25);
+      if (e.key === '-') zoom.zoomBy(0.8);
+      if (e.key === '0') zoom.reset();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedPhotoIndex, filteredPhotos.length]);
 
-  const handlePrev = (e) => {
-    e.stopPropagation();
-    setLightboxZoom(1);
-    setSelectedPhotoIndex(prev => (prev > 0 ? prev - 1 : filteredPhotos.length - 1));
-  };
-
-  const handleNext = (e) => {
-    e.stopPropagation();
-    setLightboxZoom(1);
-    setSelectedPhotoIndex(prev => (prev < filteredPhotos.length - 1 ? prev + 1 : 0));
-  };
+  const filterItems = [
+    { key: 'all', label: 'All', count: stageCounts.all },
+    { key: 'issue', label: 'Issue', count: stageCounts.issue },
+    { key: 'progress', label: 'Progress', count: stageCounts.progress },
+    { key: 'resolved', label: 'Completion', count: stageCounts.resolved },
+  ];
 
   return (
     <div className="page-container photos-page">
-      {/* Header */}
       <header className="photos-header">
         <div className="photos-header__identity">
-          <h1 className="page-title">Progress &amp; Field Photos</h1>
+          <h1 className="page-title">Photos</h1>
           <div className="photos-header__sub">
-            <span className="photos-header__project">
-              <Building2 size={13} color="var(--amber-hover)" aria-hidden="true" />
-              <span>{project?.name || 'UMBC Campus'}</span>
-              {project?.code && <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>· {project.code}</span>}
-            </span>
-            <span className="photos-header__sep" aria-hidden="true">·</span>
-            <span>Site progress and inspection photos synced directly from punch items.</span>
+            <Building2 size={14} aria-hidden="true" />
+            <span>{project?.name || 'Project'}</span>
+            <span aria-hidden="true">·</span>
+            <span>{photos.length} {photos.length === 1 ? 'photo' : 'photos'} from punch items</span>
           </div>
         </div>
-
-        <div className="photos-filters" role="group" aria-label="Filter photos by stage">
-          {[
-            { id: 'all', label: `All (${photos.length})` },
-            { id: 'progress', label: 'Progress' },
-            { id: 'issue', label: 'Issue' },
-            { id: 'resolved', label: 'Completion' },
-          ].map((tab) => {
-            const active = stageFilter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                className={`photos-filter-pill${active ? ' is-active' : ''}`}
-                aria-pressed={active}
-                onClick={() => {
-                  setStageFilter(tab.id);
-                  setSelectedPhotoIndex(null);
-                }}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+        <FilterBar
+          variant="pills"
+          label="Filter photos by stage"
+          items={filterItems}
+          value={stageFilter}
+          onChange={(key) => {
+            setStageFilter(key);
+            setSelectedPhotoIndex(null);
+          }}
+        />
       </header>
 
-      {/* Grid of Field & Progress Photos — skeleton while loading, or empty state */}
       {loadingPhotos && filteredPhotos.length === 0 ? (
-        <div className="photos-grid" aria-busy="true" aria-label="Loading field photos">
-          {Array.from({ length: 12 }).map((_, i) => (
-            <div key={i} className="card photo-tile photo-tile--skeleton" aria-hidden="true">
-              <div className="photo-tile__media photo-tile__media--skeleton" />
-              <div className="photo-tile__body">
-                <div className="photo-tile__skel-line photo-tile__skel-line--title" />
-                <div className="photo-tile__skel-line photo-tile__skel-line--meta" />
-              </div>
-            </div>
+        <div className="photos-grid" aria-busy="true" aria-label="Loading photos">
+          {Array.from({ length: 18 }).map((_, i) => (
+            <div key={i} className="photo-tile photo-tile--skeleton" aria-hidden="true" />
           ))}
         </div>
       ) : filteredPhotos.length === 0 ? (
-        <div className="photos-empty">
-          <div className="photos-empty__icon">
-            <Camera size={22} aria-hidden="true" />
-          </div>
-          <div className="photos-empty__title">
-            {photos.length === 0 ? 'No progress or field photos yet' : 'No photos match this filter'}
-          </div>
-          <div className="photos-empty__desc">
-            {photos.length === 0
-              ? 'Open any punch item on a blueprint and upload a progress photo — it will sync here with full project details.'
-              : 'Try switching the stage filter above to view all captured photos.'}
-          </div>
-        </div>
+        <EmptyState icon={Camera} title={photos.length === 0 ? 'No photos yet' : 'No photos at this stage'}>
+          {photos.length === 0
+            ? 'Open a punch item on a blueprint and add a photo. It shows up here.'
+            : 'Choose another stage above to see more photos.'}
+        </EmptyState>
       ) : (
-        <div className="photos-grid">
+        <ul className="photos-grid">
           {filteredPhotos.map((photo, index) => {
-            const locationParts = [
-              photo.buildingName,
-              photo.floorLevel,
-              photo.room,
-            ].filter(Boolean);
-            const compactLocation = photo.room || photo.buildingName || photo.projectName;
-            const tileTooltip = `${photo.pinLabel} · ${photo.title}${locationParts.length ? ` — ${locationParts.join(' · ')}` : ''} (${photo.capturedBy}, ${photo.date})`;
-
+            const where = [photo.buildingName, photo.floorLevel, photo.room].filter(Boolean).join(', ');
+            const hasPair = beforeFor.has(photo.id);
             return (
-              <button
-                key={photo.id}
-                type="button"
-                onClick={() => {
-                  setSelectedPhotoIndex(index);
-                  setLightboxZoom(1);
-                }}
-                onMouseEnter={() => {
-                  if (photo.url && typeof Image !== 'undefined') {
-                    const pre = new Image();
-                    pre.src = photo.url;
-                  }
-                }}
-                className="card photo-tile"
-                title={tileTooltip}
-              >
-                {/* Image Frame */}
-                <div className="photo-tile__media">
+              <li key={photo.id} className="photo-tile-wrap">
+                <button
+                  type="button"
+                  className="photo-tile"
+                  onClick={() => {
+                    setCompare(false);
+                    setSelectedPhotoIndex(index);
+                  }}
+                  onMouseEnter={() => {
+                    if (photo.url && typeof Image !== 'undefined') {
+                      const pre = new Image();
+                      pre.src = photo.url;
+                    }
+                  }}
+                  aria-label={`${photo.pinLabel} ${photo.title}, ${photo.stageLabel.toLowerCase()} photo${where ? `, ${where}` : ''}, ${photo.date}`}
+                >
                   {brokenPhotoIds[photo.id] ? (
-                    <span className="photo-tile__broken">
-                      Photo file unavailable on server
-                    </span>
+                    <span className="photo-tile__broken">Photo file unavailable on server</span>
                   ) : (
                     <img
                       className="photo-tile__img"
                       src={photo.thumbnailUrl || photo.url}
                       alt={photo.title}
-                      loading={index < 16 ? 'eager' : 'lazy'}
+                      loading={index < 24 ? 'eager' : 'lazy'}
                       decoding="async"
                       fetchpriority={index < 8 ? 'high' : 'auto'}
                       onError={() => setBrokenPhotoIds((prev) => ({ ...prev, [photo.id]: true }))}
                     />
                   )}
-
-                  {/* Top Badges */}
-                  <div className="photo-tile__badges">
-                    <div className="photo-tile__badges-left">
-                      <span
-                        className="photo-tile__trade"
-                        style={{ backgroundColor: photo.tradeColor }}
-                      >
-                        {photo.trade}
-                      </span>
-                      <span className="photo-tile__pin">{photo.pinLabel}</span>
-                    </div>
-
-                    <span className="photo-tile__stage">{photo.stageLabel}</span>
-                  </div>
-                </div>
-
-                {/* Compact Project Details Footer */}
-                <div className="photo-tile__body">
-                  <div className="photo-tile__title">{photo.title}</div>
-                  <div className="photo-tile__meta">
-                    <span className="photo-tile__location">
-                      <Layers size={11} color="var(--amber-hover)" style={{ flexShrink: 0 }} aria-hidden="true" />
-                      <span>{compactLocation}</span>
+                  <span className="photo-tile__overlay" aria-hidden="true">
+                    <span className="photo-tile__pin">{photo.pinLabel}</span>
+                    <span className={`photo-tile__stage photo-tile__stage--${photo.type}`}>
+                      {hasPair && <Columns2 size={12} aria-hidden="true" />}
+                      {photo.stageLabel}
                     </span>
-                    <span className="photo-tile__date">{photo.date}</span>
-                  </div>
-                </div>
-              </button>
+                  </span>
+                </button>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
 
-      {/* -------------------------------------------------------------
-          INTERACTIVE PHOTO LIGHTBOX
-          ------------------------------------------------------------- */}
       {activePhoto && (
         <div
           className="modal-overlay photo-lightbox"
           role="dialog"
           aria-modal="true"
-          aria-label={activePhoto.title || 'Field photo lightbox'}
+          aria-label={activePhoto.title || 'Photo'}
           onClick={() => setSelectedPhotoIndex(null)}
         >
-          <div
-            className="photo-lightbox__shell"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Close Button Top Right */}
+          <div className="photo-lightbox__shell" onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
               onClick={() => setSelectedPhotoIndex(null)}
               className="btn-icon photo-lightbox__close"
-              aria-label="Close photo lightbox"
+              aria-label="Close photo"
             >
               <X size={20} aria-hidden="true" />
             </button>
 
-            {/* Main Photo Zoom Canvas Area */}
             <div className="photo-lightbox__stage">
-              <button
-                type="button"
-                onClick={handlePrev}
-                className="btn-icon photo-lightbox__nav photo-lightbox__nav--prev"
-                aria-label="Previous photo"
-              >
-                <ChevronLeft size={26} aria-hidden="true" />
-              </button>
+              {filteredPhotos.length > 1 && (
+                <>
+                  <button type="button" onClick={() => step(-1)} className="btn-icon photo-lightbox__nav photo-lightbox__nav--prev" aria-label="Previous photo">
+                    <ChevronLeft size={26} aria-hidden="true" />
+                  </button>
+                  <button type="button" onClick={() => step(1)} className="btn-icon photo-lightbox__nav photo-lightbox__nav--next" aria-label="Next photo">
+                    <ChevronRight size={26} aria-hidden="true" />
+                  </button>
+                </>
+              )}
 
-              <button
-                type="button"
-                onClick={handleNext}
-                className="btn-icon photo-lightbox__nav photo-lightbox__nav--next"
-                aria-label="Next photo"
-              >
-                <ChevronRight size={26} aria-hidden="true" />
-              </button>
-              <div className="photo-lightbox__viewport">
-                <img
-                  src={activePhoto.url}
-                  alt={activePhoto.title}
-                  className="photo-lightbox__img"
-                  style={{
-                    transform: `scale(${lightboxZoom})`,
-                    cursor: lightboxZoom === 1 ? 'zoom-in' : 'zoom-out'
-                  }}
-                  onClick={() => setLightboxZoom(prev => (prev === 1 ? 1.7 : 1))}
-                />
-              </div>
+              {compare && beforePhoto ? (
+                <div className="photo-compare" {...zoom.bind}>
+                  {[{ label: 'Before', photo: beforePhoto }, { label: 'After', photo: activePhoto }].map(({ label, photo }) => (
+                    <figure key={label} className="photo-compare__side">
+                      <div className="photo-compare__frame">
+                        <img src={photo.url} alt={`${label}: ${photo.title}`} className="photo-lightbox__img" style={zoom.style} draggable={false} />
+                      </div>
+                      <figcaption>
+                        <strong>{label}</strong> · {photo.stageLabel} · {photo.date}
+                      </figcaption>
+                    </figure>
+                  ))}
+                </div>
+              ) : (
+                <div className="photo-lightbox__viewport" {...zoom.bind}>
+                  <img src={activePhoto.url} alt={activePhoto.title} className="photo-lightbox__img" style={zoom.style} draggable={false} />
+                </div>
+              )}
 
-              {/* Floating Zoom Controls Bar */}
               <div className="photo-lightbox__zoom-bar">
-                <button
-                  type="button"
-                  onClick={() => setLightboxZoom(z => Math.max(z - 0.3, 0.7))}
-                  className="btn-icon photo-lightbox__zoom-btn"
-                  aria-label="Zoom out"
-                >
+                <button type="button" onClick={() => zoom.zoomBy(0.8)} className="btn-icon photo-lightbox__zoom-btn" aria-label="Zoom out">
                   <ZoomOut size={16} aria-hidden="true" />
                 </button>
-                <span className="photo-lightbox__zoom-val">
-                  {Math.round(lightboxZoom * 100)}%
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setLightboxZoom(z => Math.min(z + 0.3, 3))}
-                  className="btn-icon photo-lightbox__zoom-btn"
-                  aria-label="Zoom in"
-                >
+                <span className="photo-lightbox__zoom-val" aria-live="polite">{Math.round(zoom.view.scale * 100)}%</span>
+                <button type="button" onClick={() => zoom.zoomBy(1.25)} className="btn-icon photo-lightbox__zoom-btn" aria-label="Zoom in">
                   <ZoomIn size={16} aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setLightboxZoom(1)}
-                  className="btn-icon photo-lightbox__zoom-btn"
-                  aria-label="Reset zoom"
-                  title="Reset Zoom"
-                >
+                <button type="button" onClick={zoom.reset} className="btn-icon photo-lightbox__zoom-btn" aria-label="Fit photo">
                   <Maximize2 size={16} aria-hidden="true" />
                 </button>
+                {beforePhoto && (
+                  <button
+                    type="button"
+                    className="photo-lightbox__compare-btn"
+                    aria-pressed={compare}
+                    onClick={() => setCompare((v) => !v)}
+                  >
+                    <Columns2 size={16} aria-hidden="true" />
+                    Before and after
+                  </button>
+                )}
               </div>
             </div>
 
-            {/* Side Metadata Panel */}
-            <div className="photo-lightbox__sidebar">
+            <aside className="photo-lightbox__sidebar">
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-                  <span
-                    className="trade-stamp-badge lg"
-                    style={{ backgroundColor: activePhoto.tradeColor || TRADES[activePhoto.trade]?.color || 'var(--amber)' }}
-                  >
+                <div className="photo-lightbox__tags">
+                  <span className="trade-stamp-badge lg" style={{ backgroundColor: activePhoto.tradeColor || TRADES[activePhoto.trade]?.color }}>
                     {activePhoto.trade}
                   </span>
                   <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <span className="chip-mono" style={{ backgroundColor: '#27272A', color: '#F4F4F5', border: '1px solid #3F3F46' }}>
-                        {activePhoto.pinLabel || activePhoto.punchId}
-                      </span>
-                      <span style={{ padding: '2px 7px', borderRadius: 999, fontSize: 10.5, fontWeight: 700, backgroundColor: 'rgba(217, 119, 6, 0.2)', color: '#FBBF24' }}>
-                        {activePhoto.stageLabel || 'Progress'}
-                      </span>
+                    <div className="photo-lightbox__tag-row">
+                      <span className="photo-lightbox__pin">{activePhoto.pinLabel || activePhoto.punchId}</span>
+                      <span className={`photo-lightbox__stage-tag photo-tile__stage--${activePhoto.type}`}>{activePhoto.stageLabel}</span>
                     </div>
-                    <div style={{ fontSize: 11, color: '#A1A1AA', marginTop: 3 }}>
-                      {activePhoto.tradeName || TRADES[activePhoto.trade]?.name}
-                    </div>
+                    <div className="photo-lightbox__trade">{activePhoto.tradeName || TRADES[activePhoto.trade]?.name}</div>
                   </div>
                 </div>
 
-                <h3 style={{ fontSize: 18, fontWeight: 700, color: '#FFFFFF', marginBottom: 10 }}>
-                  {activePhoto.title}
-                </h3>
+                <h3 className="photo-lightbox__title">{activePhoto.title}</h3>
+                {activePhoto.caption && <p className="photo-lightbox__caption">{activePhoto.caption}</p>}
 
-                <p style={{ fontSize: 13, color: '#A1A1AA', lineHeight: 1.6, marginBottom: 20 }}>
-                  {activePhoto.caption}
-                </p>
-
-                {/* Metadata List */}
-                <div className="photo-lightbox__meta-box">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <Building2 size={16} color="var(--amber)" />
-                    <div>
-                      <div style={{ fontSize: 11, color: '#A1A1AA' }}>Project &amp; Floor</div>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: '#FFFFFF' }}>
-                        {activePhoto.projectName}
-                        {activePhoto.buildingName ? ` · ${activePhoto.buildingName}` : ''}
-                        {activePhoto.floorLevel ? ` · ${activePhoto.floorLevel}` : ''}
-                      </div>
-                    </div>
+                <dl className="photo-lightbox__meta-box">
+                  <div>
+                    <Building2 size={16} aria-hidden="true" />
+                    <dt>Project</dt>
+                    <dd>{[activePhoto.projectName, activePhoto.buildingName, activePhoto.floorLevel].filter(Boolean).join(' · ')}</dd>
                   </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <MapPin size={16} color="var(--amber)" />
-                    <div>
-                      <div style={{ fontSize: 11, color: '#A1A1AA' }}>Location{activePhoto.gridLocation ? ' / Grid' : ''}</div>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: '#FFFFFF' }}>
-                        {activePhoto.room}{activePhoto.gridLocation ? ` (Grid ${activePhoto.gridLocation})` : ''}
-                      </div>
-                    </div>
+                  <div>
+                    <MapPin size={16} aria-hidden="true" />
+                    <dt>Location</dt>
+                    <dd>{activePhoto.room}{activePhoto.gridLocation ? `, grid ${activePhoto.gridLocation}` : ''}</dd>
                   </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <User size={16} color="var(--timber)" />
-                    <div>
-                      <div style={{ fontSize: 11, color: '#A1A1AA' }}>Captured By</div>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: '#FFFFFF' }}>{activePhoto.capturedBy}</div>
-                    </div>
+                  <div>
+                    <User size={16} aria-hidden="true" />
+                    <dt>Taken by</dt>
+                    <dd>{activePhoto.capturedBy}</dd>
                   </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <Calendar size={16} color="#0284C7" />
-                    <div>
-                      <div style={{ fontSize: 11, color: '#A1A1AA' }}>Timestamp</div>
-                      <div style={{ fontSize: 13, fontFamily: 'var(--font-mono)', color: '#FFFFFF' }}>{activePhoto.date} EDT</div>
-                    </div>
+                  <div>
+                    <Calendar size={16} aria-hidden="true" />
+                    <dt>Date</dt>
+                    <dd>{activePhoto.date}</dd>
                   </div>
-                </div>
+                </dl>
               </div>
 
-              {/* Action Button: Open Punch Item */}
               <button
                 type="button"
                 onClick={() => {
                   setSelectedPhotoIndex(null);
                   onSelectPunchById(activePhoto.punchId);
                 }}
-                className="btn btn-primary"
-                style={{ width: '100%', height: 44 }}
+                className="btn btn-primary photo-lightbox__open"
               >
-                <span>Open Punch Item on Blueprint</span>
-                <ArrowRight size={16} />
+                <span>Open item on blueprint</span>
+                <ArrowRight size={16} aria-hidden="true" />
               </button>
-            </div>
+            </aside>
           </div>
         </div>
       )}

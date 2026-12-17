@@ -77,7 +77,7 @@ describe('DocumentsPage', () => {
     });
 
     expect(screen.getByText('RFI-014 Chilled Water Risers')).toBeInTheDocument();
-    expect(screen.getByText('A-101 — Engineering Building')).toBeInTheDocument();
+    expect(screen.getByText('A-101 Engineering Building, Ground Floor')).toBeInTheDocument();
     expect(screen.getByText('RFIs Filed')).toBeInTheDocument();
     expect(screen.getByText('Submittals Filed')).toBeInTheDocument();
 
@@ -171,7 +171,7 @@ describe('DocumentsPage', () => {
 
     // Folder tab filters rows cleanly
     fireEvent.click(screen.getByRole('button', { name: /Drawing Sets/i }));
-    expect(screen.getByText('A-101 — Engineering Building')).toBeInTheDocument();
+    expect(screen.getByText('A-101 Engineering Building, Ground Floor')).toBeInTheDocument();
     expect(screen.queryByText('RFI-014 Chilled Water Risers')).not.toBeInTheDocument();
 
     // Non-matching search reveals recovery empty state and resets cleanly
@@ -181,7 +181,7 @@ describe('DocumentsPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Clear Filters/i }));
     expect(screen.getByText('RFI-014 Chilled Water Risers')).toBeInTheDocument();
-    expect(screen.getByText('A-101 — Engineering Building')).toBeInTheDocument();
+    expect(screen.getByText('A-101 Engineering Building, Ground Floor')).toBeInTheDocument();
   });
 
   it('resolves uploaded_by_name and avoids leaking raw uploader UUIDs on sheet rows', async () => {
@@ -207,7 +207,7 @@ describe('DocumentsPage', () => {
     render(<DocumentsPage projectId="proj-1" sheets={uuidSheets} canManageDocuments={false} />);
 
     await waitFor(() => {
-      expect(screen.getByText('A-101 — Engineering Building')).toBeInTheDocument();
+      expect(screen.getByText('A-101 Engineering Building')).toBeInTheDocument();
     });
 
     expect(screen.getAllByText(/Satya Thakur/i).length).toBeGreaterThanOrEqual(1);
