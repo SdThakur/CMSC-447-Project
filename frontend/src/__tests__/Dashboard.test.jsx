@@ -129,3 +129,67 @@ describe('Dashboard Row Export', () => {
     expect(screen.queryByText('Breaker Labeling')).not.toBeInTheDocument();
   });
 });
+
+describe('Dashboard status strip, needs you and activity', () => {
+  const punches = [
+    { id: 'p1', item_number: 1, title: 'Cracked tile', status: 'Open', priority: 'Critical', trade: 'AC' },
+    { id: 'p2', item_number: 2, title: 'Loose outlet', status: 'in_progress', priority: 'High', trade: 'EL' },
+    { id: 'p3', item_number: 3, title: 'Paint touch-up', status: 'submitted_for_contractor_review', priority: 'Low', trade: 'AC' },
+    { id: 'p4', item_number: 4, title: 'Door closer', status: 'Resolved', priority: 'Medium', trade: 'AC' },
+  ];
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('filters the list from the strip and writes the filter to the URL', () => {
+    render(<Dashboard project={{ id: 'x' }} punchItems={punches} />);
+    const strip = screen.getByRole('group', { name: /Filter the list by status/i });
+    const open = Array.from(strip.querySelectorAll('button')).find((b) => b.textContent.includes('Open'));
+    fireEvent.click(open);
+    expect(open).toHaveAttribute('aria-pressed', 'true');
+    expect(window.location.search).toBe('?status=open');
+    const table = screen.getByRole('table');
+    expect(table).toHaveTextContent('Cracked tile');
+    expect(table).not.toHaveTextContent('Loose outlet');
+
+    fireEvent.click(open);
+    expect(window.location.search).toBe('');
+    expect(screen.getByRole('table')).toHaveTextContent('Loose outlet');
+  });
+
+  it('reads the filter from the URL on load and offers critical items', () => {
+    window.history.replaceState(null, '', '/?status=critical');
+    render(<Dashboard project={{ id: 'x' }} punchItems={punches} />);
+    expect(screen.getByRole('button', { name: /1 critical/i })).toHaveAttribute('aria-pressed', 'true');
+    const table = screen.getByRole('table');
+    expect(table).toHaveTextContent('Cracked tile');
+    expect(table).not.toHaveTextContent('Door closer');
+  });
+
+  it('shows items waiting for sign-off to approvers', () => {
+    const onApprovePunch = vi.fn();
+    render(<Dashboard project={{ id: 'x' }} punchItems={punches} onApprovePunch={onApprovePunch} />);
+    expect(screen.getByRole('heading', { name: /Waiting for your sign-off/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Approve #3: Paint touch-up/i }));
+    expect(onApprovePunch).toHaveBeenCalledWith('p3');
+  });
+
+  it('tells others what to do when nothing is assigned to them', () => {
+    render(<Dashboard project={{ id: 'x' }} punchItems={punches} currentUser={{ id: 'u9', name: 'Nobody' }} onOpenBlueprint={vi.fn()} />);
+    expect(screen.getByText('Nothing assigned to you')).toBeInTheDocument();
+    expect(screen.getByText(/Open the blueprint to walk the floor/i)).toBeInTheDocument();
+  });
+
+  it('groups account events apart from field events, in sentence case', () => {
+    const logs = [
+      { id: 'a', category: 'Assignments', action: 'PIN_CREATED', actor: 'Sam', target: '#4', created_at: new Date().toISOString() },
+      { id: 'b', category: 'Team', action: 'User Suspended', actor: 'Admin', created_at: new Date().toISOString() },
+    ];
+    render(<Dashboard project={{ id: 'x' }} punchItems={punches} auditLogs={logs} />);
+    expect(screen.getByRole('heading', { name: 'Accounts' })).toBeInTheDocument();
+    expect(screen.getByText('Pin created')).toBeInTheDocument();
+    expect(screen.getByText('User suspended')).toBeInTheDocument();
+    expect(screen.getAllByText('Just now').length).toBe(2);
+  });
+});

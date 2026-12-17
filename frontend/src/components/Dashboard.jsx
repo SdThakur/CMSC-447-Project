@@ -1,29 +1,26 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
   Layers,
-  Plus,
   Upload,
-  AlertOctagon,
   AlertTriangle,
-  Clock,
-  TrendingUp,
-  Search,
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
   Check,
-  CheckCircle2,
   ChevronRight,
   ClipboardList,
+  Inbox,
   RotateCcw,
   Download,
   FileText,
   FileSpreadsheet,
-  Loader2
+  Loader2,
 } from 'lucide-react';
 import { TRADES } from '../data/mockData';
 import { api } from '../services/api';
 import { resolvePinAssignee } from '../utils/pinNormalize';
+import { relativeTime, exactTime, parseWhen, sentenceCase, isAccountEvent } from '../utils/activityFormat';
+import { Button, Chip, EmptyState, SearchInput, StatusChip } from '../ui';
 import './Dashboard.css';
 
 const DISCIPLINE_TO_TRADE = {
@@ -45,21 +42,8 @@ function resolveTradeInfo(punch) {
   const disc = (punch?.discipline || '').toString().trim().toLowerCase();
   const mappedCode = DISCIPLINE_TO_TRADE[disc];
   if (mappedCode && TRADES[mappedCode]) return TRADES[mappedCode];
-  if (raw) return { code: raw.slice(0, 2), name: raw, color: '#4F46E5' };
-  return TRADES.AC || { code: 'AC', name: 'Architectural', color: '#4F46E5' };
-}
-
-function formatAuditAction(raw = '') {
-  const s = String(raw || '').trim();
-  if (!s) return 'Field Update';
-  if (s === s.toUpperCase() && s.includes('_')) {
-    return s
-      .toLowerCase()
-      .split('_')
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ');
-  }
-  return s;
+  if (raw) return { code: raw.slice(0, 2), name: raw, color: 'var(--graphite-60)' };
+  return TRADES.AC || { code: 'AC', name: 'Architectural', color: 'var(--graphite-60)' };
 }
 
 function formatPunchId(punch) {
@@ -69,15 +53,102 @@ function formatPunchId(punch) {
   return id || '—';
 }
 
+/** open | progress | review | resolved */
+export function statusKey(status = '') {
+  const s = String(status || '').toLowerCase();
+  if (s === 'resolved' || s === 'closed') return 'resolved';
+  if (s.includes('review') || s.startsWith('submitted')) return 'review';
+  if (s.includes('progress')) return 'progress';
+  return 'open';
+}
+
+const isClosed = (p) => statusKey(p.status) === 'resolved';
+const isCritical = (p) => String(p.priority || '').toLowerCase() === 'critical' && !isClosed(p);
+
+const STATUS_SEGMENTS = [
+  { key: 'open', label: 'Open', chip: 'open' },
+  { key: 'progress', label: 'In progress', chip: 'in progress' },
+  { key: 'review', label: 'In review', chip: 'in review' },
+  { key: 'resolved', label: 'Resolved', chip: 'resolved' },
+];
+const FILTER_KEYS = new Set(['all', 'critical', ...STATUS_SEGMENTS.map((s) => s.key)]);
+const FILTER_LABEL = { all: 'All items', critical: 'Critical', open: 'Open', progress: 'In progress', review: 'In review', resolved: 'Resolved' };
+
+const PRIORITY = {
+  critical: { tone: 'danger', label: 'Critical', weight: 4 },
+  high: { tone: 'hold', label: 'High', weight: 3 },
+  medium: { tone: 'neutral', label: 'Medium', weight: 2 },
+  low: { tone: 'muted', label: 'Low', weight: 1 },
+};
+const STATUS_WEIGHT = { open: 1, progress: 2, review: 3, resolved: 4 };
+
+function readStatusFromUrl() {
+  if (typeof window === 'undefined') return 'all';
+  const v = new URLSearchParams(window.location.search).get('status');
+  return v && FILTER_KEYS.has(v) ? v : 'all';
+}
+
+function writeStatusToUrl(key) {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  if (key === 'all') url.searchParams.delete('status');
+  else url.searchParams.set('status', key);
+  if (url.href !== window.location.href) {
+    window.history.replaceState(window.history.state, '', url);
+  }
+}
+
+/** Re-render every minute so "10 min ago" stays true. */
+function useNow(intervalMs = 60000) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), intervalMs);
+    return () => clearInterval(t);
+  }, [intervalMs]);
+  return now;
+}
+
+/** Relative time; hover shows the exact time, tap toggles it (long-press friendly). */
+function ActivityTime({ when, fallback, now }) {
+  const [exact, setExact] = useState(false);
+  const d = parseWhen(when);
+  if (!d) return fallback ? <span className="activity-time">{fallback}</span> : null;
+  const full = exactTime(d);
+  return (
+    <button
+      type="button"
+      className="activity-time"
+      title={full}
+      aria-label={`${relativeTime(d, now)}, ${full}`}
+      onClick={() => setExact((v) => !v)}
+    >
+      <time dateTime={d.toISOString()}>{exact ? full : relativeTime(d, now)}</time>
+    </button>
+  );
+}
+
+function PriorityChip({ priority }) {
+  const meta = PRIORITY[String(priority || '').toLowerCase()] || PRIORITY.low;
+  return (
+    <Chip tone={meta.tone} icon={meta.tone === 'danger' ? <AlertTriangle size={12} aria-hidden="true" /> : null}>
+      {meta.label}
+    </Chip>
+  );
+}
+
+function TradeStamp({ trade }) {
+  return (
+    <span className="ui-trade type-condensed dashboard-trade" style={{ '--trade': trade.color }} title={trade.name} aria-label={trade.name}>
+      {trade.code}
+    </span>
+  );
+}
+
 export default function Dashboard({
   project,
-  building,
-  floor,
   punchItems = [],
   auditLogs = [],
-  onClearLogs,
   onOpenBlueprint,
-  onNewPunch,
   onUploadBlueprint,
   onExportProject,
   onSelectPunch,
@@ -85,18 +156,33 @@ export default function Dashboard({
   onSignIn,
   currentUser,
   selectedBuilding,
-  selectedFloor
+  selectedFloor,
 }) {
-  const [filterStatus, setFilterStatus] = useState('All');
+  const [filter, setFilterState] = useState(readStatusFromUrl);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortField, setSortField] = useState('id');
-  const [sortDirection, setSortDirection] = useState('asc'); // 'asc' | 'desc'
+  const [sortDirection, setSortDirection] = useState('asc');
   const [openExportPinId, setOpenExportPinId] = useState(null);
   const [exportMenuPos, setExportMenuPos] = useState(null);
   const [exportingPinId, setExportingPinId] = useState(null);
   const [rowExportError, setRowExportError] = useState(null);
   const exportPopoverRef = useRef(null);
+  const listRef = useRef(null);
+  const now = useNow();
 
+  const setFilter = useCallback((key) => {
+    setFilterState(key);
+    writeStatusToUrl(key);
+  }, []);
+
+  // Back / forward keeps the list in step with the URL
+  useEffect(() => {
+    const onPop = () => setFilterState(readStatusFromUrl());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  // ── Row export menu ────────────────────────────────────────────────────
   useEffect(() => {
     if (!openExportPinId) return undefined;
     const closeMenu = () => {
@@ -105,14 +191,10 @@ export default function Dashboard({
       setRowExportError(null);
     };
     const handlePointerDown = (e) => {
-      if (exportPopoverRef.current && !exportPopoverRef.current.contains(e.target)) {
-        closeMenu();
-      }
+      if (exportPopoverRef.current && !exportPopoverRef.current.contains(e.target)) closeMenu();
     };
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        closeMenu();
-      }
+      if (e.key === 'Escape') closeMenu();
     };
     document.addEventListener('mousedown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
@@ -159,878 +241,499 @@ export default function Dashboard({
       });
       setOpenExportPinId(null);
     } catch (err) {
-      setRowExportError(err?.message || 'Export failed.');
+      setRowExportError(err?.message || 'Export failed. Try again.');
     } finally {
       setExportingPinId(null);
     }
   };
 
-  // -------------------------------------------------------------
-  // KPI Metrics Calculation
-  // -------------------------------------------------------------
-  const totalPunches = punchItems.length;
-  const openPunches = useMemo(() => {
-    return punchItems.filter(p => {
-      const s = (p.status || '').toLowerCase();
-      return s === 'open' || s === 'assigned';
-    }).length;
+  // ── Counts for the status strip ────────────────────────────────────────
+  const counts = useMemo(() => {
+    const c = { all: punchItems.length, open: 0, progress: 0, review: 0, resolved: 0, critical: 0 };
+    for (const p of punchItems) {
+      c[statusKey(p.status)] += 1;
+      if (isCritical(p)) c.critical += 1;
+    }
+    return c;
   }, [punchItems]);
+  const resolvedPct = counts.all ? Math.round((counts.resolved / counts.all) * 100) : 0;
 
-  const criticalPunches = useMemo(() => {
-    return punchItems.filter(p => {
-      const isCritical = (p.priority || '').toLowerCase() === 'critical';
-      const isClosed = (p.status || '').toLowerCase() === 'resolved' || (p.status || '').toLowerCase() === 'closed';
-      return isCritical && !isClosed;
-    }).length;
-  }, [punchItems]);
-
-  const reviewPunches = useMemo(() => {
-    return punchItems.filter(p => {
-      const s = (p.status || '').toLowerCase();
-      return s === 'in review' || s === 'in_review' || s === 'submitted_for_contractor_review' || s === 'submitted_for_admin_review';
-    }).length;
-  }, [punchItems]);
-
-  const resolvedPunches = useMemo(() => {
-    return punchItems.filter(p => {
-      const s = (p.status || '').toLowerCase();
-      return s === 'resolved' || s === 'closed';
-    }).length;
-  }, [punchItems]);
-
-  const resolutionRate = totalPunches > 0 ? Math.round((resolvedPunches / totalPunches) * 100) : 0;
-
-  const inProgressPunches = useMemo(() => {
-    return punchItems.filter(p => (p.status || '').toLowerCase() === 'in_progress' || (p.status || '').toLowerCase() === 'in progress').length;
-  }, [punchItems]);
-
-  const highPriorityPunches = useMemo(() => {
-    return punchItems.filter(p => {
-      const isHigh = (p.priority || '').toLowerCase() === 'high';
-      const isClosed = ['resolved', 'closed'].includes((p.status || '').toLowerCase());
-      return isHigh && !isClosed;
-    }).length;
-  }, [punchItems]);
-
-  const gcReviewCount = useMemo(() => {
-    return punchItems.filter(p => (p.status || '').toLowerCase() === 'submitted_for_contractor_review').length;
-  }, [punchItems]);
-
-  const adminReviewCount = useMemo(() => {
-    return punchItems.filter(p => (p.status || '').toLowerCase() === 'submitted_for_admin_review').length;
-  }, [punchItems]);
-
-  // Priority sorting weights
-  const PRIORITY_WEIGHTS = { critical: 4, high: 3, medium: 2, low: 1 };
-  const STATUS_WEIGHTS = { open: 1, in_progress: 2, in_review: 3, resolved: 4, closed: 4 };
-
-  // -------------------------------------------------------------
-  // Filtered & Sorted Punch Items
-  // -------------------------------------------------------------
+  // ── Filtered & sorted list ─────────────────────────────────────────────
   const filteredPunches = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return punchItems
       .filter((item) => {
-        if (filterStatus !== 'All') {
-          const s = (item.status || '').toLowerCase();
-          const target = filterStatus.toLowerCase();
-          if (target === 'in review' && (s === 'in review' || s === 'in_review' || s === 'submitted_for_contractor_review' || s === 'submitted_for_admin_review')) {
-            // match
-          } else if (target === 'resolved' && (s === 'resolved' || s === 'closed')) {
-            // match
-          } else if (target === 'in progress' && (s === 'in progress' || s === 'in_progress')) {
-            // match
-          } else if (s !== target) {
-            return false;
-          }
-        }
-
-        if (searchQuery.trim()) {
-          const q = searchQuery.toLowerCase();
-          const assigneeMeta = resolvePinAssignee(item);
-          return (
-            (item.id || '').toLowerCase().includes(q) ||
-            (item.item_number != null ? `#${item.item_number}` : '').toLowerCase().includes(q) ||
-            (item.title || '').toLowerCase().includes(q) ||
-            assigneeMeta.primaryLabel.toLowerCase().includes(q) ||
-            assigneeMeta.companyName.toLowerCase().includes(q) ||
-            assigneeMeta.contractorName.toLowerCase().includes(q) ||
-            (item.gridLocation || '').toLowerCase().includes(q) ||
-            (item.room || item.room_location || '').toLowerCase().includes(q) ||
-            (item.trade || item.stamp_initials || item.discipline || '').toLowerCase().includes(q)
-          );
-        }
-        return true;
+        if (filter === 'critical' ? !isCritical(item) : filter !== 'all' && statusKey(item.status) !== filter) return false;
+        if (!q) return true;
+        const a = resolvePinAssignee(item);
+        return [
+          item.id,
+          item.item_number != null ? `#${item.item_number}` : '',
+          item.title,
+          a.primaryLabel,
+          a.companyName,
+          a.contractorName,
+          item.gridLocation,
+          item.room || item.room_location,
+          item.trade || item.stamp_initials || item.discipline,
+        ].some((v) => String(v || '').toLowerCase().includes(q));
       })
       .sort((a, b) => {
-        let valA = a[sortField];
-        let valB = b[sortField];
-
+        let valA;
+        let valB;
         if (sortField === 'assignee') {
           valA = resolvePinAssignee(a).primaryLabel.toLowerCase();
           valB = resolvePinAssignee(b).primaryLabel.toLowerCase();
         } else if (sortField === 'priority') {
-          valA = PRIORITY_WEIGHTS[(a.priority || '').toLowerCase()] || 0;
-          valB = PRIORITY_WEIGHTS[(b.priority || '').toLowerCase()] || 0;
+          valA = PRIORITY[String(a.priority || '').toLowerCase()]?.weight || 0;
+          valB = PRIORITY[String(b.priority || '').toLowerCase()]?.weight || 0;
         } else if (sortField === 'status') {
-          valA = STATUS_WEIGHTS[(a.status || '').toLowerCase()] || 0;
-          valB = STATUS_WEIGHTS[(b.status || '').toLowerCase()] || 0;
-        } else if (typeof valA === 'string') {
-          valA = valA.toLowerCase();
-          valB = (valB || '').toLowerCase();
+          valA = STATUS_WEIGHT[statusKey(a.status)];
+          valB = STATUS_WEIGHT[statusKey(b.status)];
+        } else if (sortField === 'id') {
+          valA = a.item_number ?? a.id;
+          valB = b.item_number ?? b.id;
+        } else {
+          valA = String(a[sortField] ?? '').toLowerCase();
+          valB = String(b[sortField] ?? '').toLowerCase();
         }
-
         if (valA < valB) return sortDirection === 'asc' ? -1 : 1;
         if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
         return 0;
       });
-  }, [punchItems, filterStatus, searchQuery, sortField, sortDirection]);
+  }, [punchItems, filter, searchQuery, sortField, sortDirection]);
 
-  // Toggle sorting
   const handleSort = (field) => {
-    if (sortField === field) {
-      setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
-    } else {
+    if (sortField === field) setSortDirection((d) => (d === 'asc' ? 'desc' : 'asc'));
+    else {
       setSortField(field);
       setSortDirection('asc');
     }
   };
 
-  const renderSortIndicator = (field) => {
-    if (sortField !== field) {
-      return <ArrowUpDown size={11} color="#A8A29E" style={{ marginLeft: 4, verticalAlign: '-1px' }} />;
-    }
-    return sortDirection === 'asc' ? (
-      <ArrowUp size={12} color="#18181B" style={{ marginLeft: 4, verticalAlign: '-1px' }} />
-    ) : (
-      <ArrowDown size={12} color="#18181B" style={{ marginLeft: 4, verticalAlign: '-1px' }} />
+  const sortHeader = (field, children, className) => {
+    const active = sortField === field;
+    const Icon = !active ? ArrowUpDown : sortDirection === 'asc' ? ArrowUp : ArrowDown;
+    return (
+      <th
+        className={className}
+        aria-sort={active ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
+        scope="col"
+      >
+        <button type="button" className={`dashboard-sort${active ? ' is-active' : ''}`} onClick={() => handleSort(field)}>
+          {children}
+          <Icon size={12} aria-hidden="true" />
+        </button>
+      </th>
     );
   };
 
-  // -------------------------------------------------------------
-  // Approval Queue (Pending items)
-  // -------------------------------------------------------------
-  const reviewQueue = useMemo(() => {
-    return punchItems.filter(p => {
-      const s = (p.status || '').toLowerCase();
-      return s === 'in review' || s === 'in_review' || s === 'submitted_for_contractor_review' || s === 'submitted_for_admin_review';
+  // ── Needs you ──────────────────────────────────────────────────────────
+  const canApprove = Boolean(onApprovePunch);
+  const needsYou = useMemo(() => {
+    if (canApprove) return punchItems.filter((p) => statusKey(p.status) === 'review');
+    if (!currentUser) return [];
+    const myId = currentUser.id != null ? String(currentUser.id) : null;
+    const myName = String(currentUser.name || '').trim().toLowerCase();
+    const myCompany = String(currentUser.company || '').trim().toLowerCase();
+    return punchItems.filter((p) => {
+      if (isClosed(p) || statusKey(p.status) === 'review') return false;
+      const ids = [p.assigned_to, p.assigned_to_id, p.assignee_id].filter((v) => v != null).map(String);
+      if (myId && ids.includes(myId)) return true;
+      const a = resolvePinAssignee(p);
+      if (myName && a.personName.toLowerCase() === myName) return true;
+      return Boolean(myCompany) && !a.personName && a.companyName.toLowerCase() === myCompany;
     });
-  }, [punchItems]);
+  }, [canApprove, punchItems, currentUser]);
 
-  // -------------------------------------------------------------
-  // Recent Activity Feed
-  // -------------------------------------------------------------
-  const recentActivities = useMemo(() => {
-    if (Array.isArray(auditLogs) && auditLogs.length > 0) {
-      return auditLogs.slice(0, 6).map((log) => ({
-        action: log.action || log.details || 'Field update recorded',
-        by: log.actor || log.actor_name || 'Field User',
-        meta: log.time || log.timestamp || log.target || '',
-        color: log.color || 'var(--amber)',
-      }));
-    }
-    return punchItems
-      .flatMap((p) =>
-        (p.history || []).map((h) => ({
-          action: h.action,
-          by: h.by || 'Field User',
-          meta: formatPunchId(p),
-          color: resolveTradeInfo(p).color,
-        }))
-      )
-      .slice(-6)
-      .reverse();
+  const showInList = (key) => {
+    setFilter(key);
+    setSearchQuery('');
+    listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  // ── Recent activity ────────────────────────────────────────────────────
+  const activity = useMemo(() => {
+    const source = Array.isArray(auditLogs) && auditLogs.length > 0
+      ? auditLogs.slice(0, 30).map((log, i) => ({
+        id: log.id || `log-${i}`,
+        action: sentenceCase(log.action || log.details),
+        by: log.actor || log.actor_name || 'Someone',
+        target: log.target && log.target !== '—' ? log.target : '',
+        when: log.created_at || log.createdAt || (typeof log.timestamp === 'number' ? log.timestamp : null),
+        fallback: log.time || '',
+        account: isAccountEvent(log),
+      }))
+      : punchItems
+        .flatMap((p) => (p.history || []).map((h, i) => ({
+          id: `${p.id}-h${i}`,
+          action: sentenceCase(h.action),
+          by: h.by || h.user_name || 'Someone',
+          target: formatPunchId(p),
+          when: h.created_at || h.at || h.timestamp || null,
+          fallback: typeof h.time === 'string' ? h.time : '',
+          account: false,
+        })))
+        .slice(-8)
+        .reverse();
+    return {
+      field: source.filter((a) => !a.account).slice(0, 6),
+      accounts: source.filter((a) => a.account).slice(0, 4),
+    };
   }, [auditLogs, punchItems]);
 
-  // Map status to badge style
-  const getStatusBadge = (status = '') => {
-    const s = status.toLowerCase();
-    if (s === 'open' || s === 'assigned') {
-      return <span className="punch-chip punch-status--open">Open</span>;
-    }
-    if (s === 'in progress' || s === 'in_progress') {
-      return <span className="punch-chip punch-status--progress">In Progress</span>;
-    }
-    if (s === 'in review' || s === 'in_review' || s.includes('review')) {
-      return <span className="punch-chip punch-status--review">In Review</span>;
-    }
-    return <span className="punch-chip punch-status--resolved">Resolved</span>;
-  };
+  const renderActivity = (items) => (
+    <ol className="activity-list">
+      {items.map((a) => (
+        <li key={a.id} className="activity-item">
+          <div className="activity-item__text">
+            <span className="activity-item__action">{a.action}</span>
+            <span className="activity-item__meta">
+              {a.by}
+              {a.target ? <> on <span className="activity-item__target">{a.target}</span></> : null}
+            </span>
+          </div>
+          <ActivityTime when={a.when} fallback={a.fallback} now={now} />
+        </li>
+      ))}
+    </ol>
+  );
 
-  // Map priority to badge style
-  const getPriorityBadge = (priority = '') => {
-    const p = priority.toLowerCase();
-    if (p === 'critical') {
-      return <span className="punch-chip punch-priority--critical">Critical</span>;
-    }
-    if (p === 'high') {
-      return <span className="punch-chip punch-priority--high">High</span>;
-    }
-    if (p === 'medium') {
-      return <span className="punch-chip punch-priority--medium">Medium</span>;
-    }
-    return <span className="punch-chip punch-priority--low">Low</span>;
-  };
+  const hasFilters = Boolean(searchQuery) || filter !== 'all';
+  const colCount = onExportProject ? 8 : 7;
 
   return (
     <div className="dashboard-container">
-      {/* -------------------------------------------------------------
-          1. PAGE HEADER (Breadcrumb, Title, Primary & Secondary Actions)
-          ------------------------------------------------------------- */}
+      {/* ── Header ─────────────────────────────────────────────────────── */}
       <header className="dashboard-header">
         <div className="dashboard-header__left">
-          {(selectedBuilding || selectedFloor) && (
-            <nav aria-label="Breadcrumbs" className="dashboard-breadcrumb">
-              <span className="dashboard-breadcrumb__item">{project?.name || 'Project'}</span>
-              {selectedBuilding && (
-                <>
-                  <ChevronRight size={12} color="#A8A29E" />
-                  <span className="dashboard-breadcrumb__item">{selectedBuilding.name}</span>
-                </>
-              )}
-              {selectedFloor && (
-                <>
-                  <ChevronRight size={12} color="#A8A29E" />
-                  <span className="dashboard-breadcrumb__item--active">{selectedFloor}</span>
-                </>
-              )}
-            </nav>
-          )}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <h1 className="dashboard-title">Field Dashboard</h1>
-            {!selectedBuilding && !selectedFloor && (
-              <span style={{
-                padding: '3px 9px',
-                borderRadius: 999,
-                backgroundColor: 'var(--surface-muted)',
-                border: '1px solid var(--border-subtle)',
-                fontSize: 12,
-                fontWeight: 600,
-                color: 'var(--text-secondary)'
-              }}>
-                {project?.name || 'UMBC Campus'}
-              </span>
+          <nav aria-label="Breadcrumbs" className="dashboard-breadcrumb">
+            <span>{project?.name || 'Project'}</span>
+            {selectedBuilding && (
+              <>
+                <ChevronRight size={12} aria-hidden="true" />
+                <span>{selectedBuilding.name}</span>
+              </>
             )}
-          </div>
+            {selectedFloor && (
+              <>
+                <ChevronRight size={12} aria-hidden="true" />
+                <span aria-current="page">{selectedFloor}</span>
+              </>
+            )}
+          </nav>
+          <h1 className="dashboard-title">Punch list</h1>
         </div>
 
         <div className="dashboard-actions">
-          {onOpenBlueprint && (
-            <button
-              type="button"
-              onClick={onOpenBlueprint}
-              className="dashboard-btn-primary"
-              title="Open Architectural Blueprint Drawing"
-            >
-              <Layers size={15} />
-              <span>Open Blueprint</span>
-            </button>
-          )}
-
-          {onUploadBlueprint && (
-            <button
-              type="button"
-              onClick={onUploadBlueprint}
-              className="dashboard-btn-secondary"
-              title="Upload Blueprint PDF or Drawing Set"
-            >
-              <Upload size={15} color="#5C3A21" />
-              <span>Add Blueprint</span>
-            </button>
-          )}
-
           {onExportProject && (
-            <button
-              type="button"
-              onClick={onExportProject}
-              className="dashboard-btn-secondary"
-              title="Export Project Info & Punch List (.pdf / .xlsx)"
-            >
-              <Download size={15} color="#5C3A21" />
-              <span>Export</span>
-            </button>
+            <Button icon={<Download size={16} aria-hidden="true" />} onClick={onExportProject} title="Export the project and punch list as PDF or Excel">
+              Export
+            </Button>
+          )}
+          {onUploadBlueprint && (
+            <Button icon={<Upload size={16} aria-hidden="true" />} onClick={onUploadBlueprint}>
+              Add blueprint
+            </Button>
+          )}
+          {onOpenBlueprint && (
+            <Button variant="primary" icon={<Layers size={16} aria-hidden="true" />} onClick={onOpenBlueprint}>
+              Open blueprint
+            </Button>
           )}
         </div>
       </header>
 
-      {/* -------------------------------------------------------------
-          2. 4 KPI CARDS WITH DATA-DRIVEN STATUS METERS
-          ------------------------------------------------------------- */}
-      <section aria-label="Key Performance Indicators" className="dashboard-kpi-grid">
-        {/* KPI 1: Open Punches */}
-        <div className="dashboard-kpi-card">
-          <div className="dashboard-kpi-card__head">
-            <span className="dashboard-kpi-card__label">Open Punches</span>
-            <div className="dashboard-kpi-card__icon" style={{ backgroundColor: 'var(--status-open-bg)', color: 'var(--status-open)' }}>
-              <AlertOctagon size={16} aria-hidden="true" />
-            </div>
-          </div>
-          <div className="dashboard-kpi-card__body">
-            <div className="dashboard-kpi-card__value">{openPunches}</div>
-            <span className="dashboard-kpi-pill">
-              {inProgressPunches} in progress
-            </span>
-          </div>
-          <div className="dashboard-meter" aria-hidden="true">
-            <div
-              className="dashboard-meter__seg"
-              style={{
-                width: totalPunches > 0 ? `${Math.round((openPunches / totalPunches) * 100)}%` : '0%',
-                backgroundColor: 'var(--status-open)',
-              }}
-            />
-            <div
-              className="dashboard-meter__seg"
-              style={{
-                width: totalPunches > 0 ? `${Math.round((inProgressPunches / totalPunches) * 100)}%` : '0%',
-                backgroundColor: 'var(--amber)',
-              }}
-            />
-          </div>
-          <div className="dashboard-kpi-card__footer">
-            <span>
-              {openPunches + inProgressPunches} active of {totalPunches} total items
-            </span>
-          </div>
-        </div>
-
-        {/* KPI 2: Critical / Overdue */}
-        <div className={`dashboard-kpi-card${criticalPunches > 0 ? ' dashboard-kpi-card--critical' : ''}`}>
-          <div className="dashboard-kpi-card__head">
-            <span className={`dashboard-kpi-card__label${criticalPunches > 0 ? ' dashboard-kpi-card__label--critical' : ''}`}>
-              Critical / Overdue
-            </span>
-            <div
-              className="dashboard-kpi-card__icon"
-              style={{
-                backgroundColor: criticalPunches > 0 ? 'var(--danger-bg)' : 'var(--success-light)',
-                color: criticalPunches > 0 ? 'var(--danger)' : 'var(--success)',
-              }}
-            >
-              <AlertTriangle size={16} aria-hidden="true" />
-            </div>
-          </div>
-          <div className="dashboard-kpi-card__body">
-            <div className={`dashboard-kpi-card__value${criticalPunches > 0 ? ' dashboard-kpi-card__value--critical' : ''}`}>
-              {criticalPunches}
-            </div>
-            <span className="dashboard-kpi-pill">
-              {highPriorityPunches} high priority
-            </span>
-          </div>
-          <div className="dashboard-meter" aria-hidden="true">
-            <div
-              className="dashboard-meter__seg"
-              style={{
-                width: totalPunches > 0 ? `${Math.round((criticalPunches / totalPunches) * 100)}%` : '0%',
-                backgroundColor: 'var(--danger)',
-              }}
-            />
-            <div
-              className="dashboard-meter__seg"
-              style={{
-                width: totalPunches > 0 ? `${Math.round((highPriorityPunches / totalPunches) * 100)}%` : '0%',
-                backgroundColor: 'var(--amber)',
-              }}
-            />
-          </div>
-          <div className="dashboard-kpi-card__footer">
-            {criticalPunches > 0 ? (
-              <span className="dashboard-kpi-card__delta-warn">
-                <AlertTriangle size={12} aria-hidden="true" />
-                Requires life-safety clearance
-              </span>
-            ) : (
-              <span className="dashboard-kpi-card__delta-good">
-                No critical life-safety items
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* KPI 3: Awaiting Review */}
-        <div className="dashboard-kpi-card">
-          <div className="dashboard-kpi-card__head">
-            <span className="dashboard-kpi-card__label">Awaiting Review</span>
-            <div className="dashboard-kpi-card__icon" style={{ backgroundColor: 'var(--status-review-bg)', color: 'var(--status-review)' }}>
-              <Clock size={16} aria-hidden="true" />
-            </div>
-          </div>
-          <div className="dashboard-kpi-card__body">
-            <div className="dashboard-kpi-card__value">{reviewPunches}</div>
-            <span className="dashboard-kpi-pill">
-              {gcReviewCount} GC · {adminReviewCount} Admin
-            </span>
-          </div>
-          <div className="dashboard-meter" aria-hidden="true">
-            <div
-              className="dashboard-meter__seg"
-              style={{
-                width: totalPunches > 0 ? `${Math.round((reviewPunches / totalPunches) * 100)}%` : '0%',
-                backgroundColor: 'var(--status-review)',
-              }}
-            />
-          </div>
-          <div className="dashboard-kpi-card__footer">
-            <span>{reviewPunches > 0 ? 'Ready for field sign-off' : 'No items pending review'}</span>
-          </div>
-        </div>
-
-        {/* KPI 4: Resolution Rate */}
-        <div className="dashboard-kpi-card">
-          <div className="dashboard-kpi-card__head">
-            <span className="dashboard-kpi-card__label">Resolution Rate</span>
-            <div className="dashboard-kpi-card__icon" style={{ backgroundColor: 'var(--amber-light)', color: 'var(--warning)' }}>
-              <TrendingUp size={16} aria-hidden="true" />
-            </div>
-          </div>
-          <div className="dashboard-kpi-card__body">
-            <div className="dashboard-kpi-card__value dashboard-kpi-card__value--amber">{resolutionRate}%</div>
-            <span className="dashboard-kpi-pill">
-              {resolvedPunches} closed
-            </span>
-          </div>
-          <div className="dashboard-meter" aria-hidden="true">
-            <div
-              className="dashboard-meter__seg"
-              style={{
-                width: `${resolutionRate}%`,
-                backgroundColor: 'var(--success)',
-              }}
-            />
-          </div>
-          <div className="dashboard-kpi-card__footer">
-            <span>
-              {resolvedPunches} of {totalPunches} items closed
-            </span>
-          </div>
-        </div>
-      </section>
-
-      {/* -------------------------------------------------------------
-          3. MAIN LAYOUT: PRIMARY TABLE (LEFT) + SLIM RAIL (RIGHT)
-          ------------------------------------------------------------- */}
-      {currentUser?.isDemo ? (
-        <div
-          style={{
-            backgroundColor: '#FFFFFF',
-            border: '1px solid var(--border)',
-            borderRadius: 12,
-            padding: '28px 24px',
-            boxShadow: '0 1px 3px rgba(24, 24, 27, 0.04)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 10,
-            alignItems: 'flex-start',
-          }}
-        >
-          <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--ink)', margin: 0 }}>
-            Workspace Overview (Read-Only Demo)
-          </h2>
-          <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', margin: 0, maxWidth: 640, lineHeight: 1.55 }}>
-            You are viewing a high-level summary of PunchList Pro. Project blueprints, field punch items, documents, and inspection photos are hidden in demo preview.
-          </p>
-          {onSignIn && (
+      {/* ── Status strip: tap a segment to filter the list ─────────────── */}
+      <section className="status-strip" aria-label="Punch items by status">
+        <div className="status-strip__head">
+          <span className="status-strip__total">
+            <strong>{counts.all}</strong> {counts.all === 1 ? 'item' : 'items'}
+          </span>
+          <span className="status-strip__rate">{resolvedPct}% resolved</span>
+          {counts.critical > 0 && (
             <button
               type="button"
-              onClick={onSignIn}
-              className="dashboard-btn-primary"
-              style={{ marginTop: 6 }}
+              className="status-strip__critical"
+              aria-pressed={filter === 'critical'}
+              onClick={() => setFilter(filter === 'critical' ? 'all' : 'critical')}
             >
-              Sign In for Full Access
+              <AlertTriangle size={14} aria-hidden="true" />
+              {counts.critical} critical
             </button>
           )}
         </div>
-      ) : (
-      <div className="dashboard-main-grid">
-        {/* Left: Primary Field Punch Items Table Card */}
-        <div className="dashboard-table-card">
-          {/* Header & Search Toolbar */}
-          <div className="dashboard-table-card__toolbar">
-            <div className="dashboard-table-card__title-group">
-              <h2 className="dashboard-table-card__title">Field Punch Items</h2>
-              <span className="dashboard-table-card__subtitle">
-                {filteredPunches.length} {filteredPunches.length === 1 ? 'item' : 'items'} on active drawing sheet
-              </span>
-            </div>
 
-            <div className="dashboard-table-card__controls">
-              <div className="dashboard-search-box">
-                <Search size={14} color="#78716C" className="dashboard-search-icon" />
-                <input
-                  id="dashboard-punch-filter"
-                  name="punchFilter"
-                  type="text"
-                  placeholder="Filter by title, trade, assignee…"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="dashboard-search-input"
-                  aria-label="Filter punch list"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Status Filter Tabs */}
-          <div className="dashboard-filter-tabs" role="tablist" aria-label="Status filters">
-            {['All', 'Open', 'In Progress', 'In Review', 'Resolved'].map((tab) => {
-              const isActive = filterStatus === tab;
-              const count =
-                tab === 'All'
-                  ? totalPunches
-                  : tab === 'Open'
-                  ? openPunches
-                  : tab === 'In Progress'
-                  ? punchItems.filter((p) => (p.status || '').toLowerCase().includes('progress')).length
-                  : tab === 'In Review'
-                  ? reviewPunches
-                  : resolvedPunches;
-
-              return (
-                <button
-                  key={tab}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => setFilterStatus(tab)}
-                  className={`dashboard-filter-tab${isActive ? ' is-active' : ''}`}
-                >
-                  <span>{tab}</span>
-                  <span className="dashboard-filter-badge">{count}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Sticky Table Viewport */}
-          <div className="dashboard-table-scroll">
-            <table className="dashboard-table">
-              <thead>
-                <tr>
-                  <th
-                    className="is-sortable"
-                    onClick={() => handleSort('id')}
-                    tabIndex={0}
-                    role="button"
-                    onKeyDown={(e) => e.key === 'Enter' && handleSort('id')}
-                  >
-                    ID {renderSortIndicator('id')}
-                  </th>
-                  <th
-                    className="is-sortable"
-                    onClick={() => handleSort('trade')}
-                    tabIndex={0}
-                    role="button"
-                    onKeyDown={(e) => e.key === 'Enter' && handleSort('trade')}
-                  >
-                    Trade {renderSortIndicator('trade')}
-                  </th>
-                  <th
-                    className="is-sortable"
-                    onClick={() => handleSort('title')}
-                    tabIndex={0}
-                    role="button"
-                    onKeyDown={(e) => e.key === 'Enter' && handleSort('title')}
-                  >
-                    Issue &amp; Location {renderSortIndicator('title')}
-                  </th>
-                  <th
-                    className="is-sortable"
-                    onClick={() => handleSort('priority')}
-                    tabIndex={0}
-                    role="button"
-                    onKeyDown={(e) => e.key === 'Enter' && handleSort('priority')}
-                  >
-                    Priority {renderSortIndicator('priority')}
-                  </th>
-                  <th
-                    className="is-sortable"
-                    onClick={() => handleSort('status')}
-                    tabIndex={0}
-                    role="button"
-                    onKeyDown={(e) => e.key === 'Enter' && handleSort('status')}
-                  >
-                    Status {renderSortIndicator('status')}
-                  </th>
-                  <th
-                    className="is-sortable"
-                    onClick={() => handleSort('assignee')}
-                    tabIndex={0}
-                    role="button"
-                    onKeyDown={(e) => e.key === 'Enter' && handleSort('assignee')}
-                  >
-                    Assignee {renderSortIndicator('assignee')}
-                  </th>
-                  <th
-                    className="is-sortable"
-                    style={{ textAlign: 'right' }}
-                    onClick={() => handleSort('dueDate')}
-                    tabIndex={0}
-                    role="button"
-                    onKeyDown={(e) => e.key === 'Enter' && handleSort('dueDate')}
-                  >
-                    Due {renderSortIndicator('dueDate')}
-                  </th>
-                  {onExportProject && (
-                    <th style={{ textAlign: 'right', width: '56px' }}>Export</th>
-                  )}
-                </tr>
-              </thead>
-              <tbody>
-                {filteredPunches.map((punch) => {
-                  const tr = resolveTradeInfo(punch);
-                  const roomLabel = punch.room || punch.room_location || 'Field Location';
-                  const assigneeMeta = resolvePinAssignee(punch);
-                  const dueLabel = punch.dueDate || punch.due_date || '—';
-                  return (
-                    <tr
-                      key={punch.id}
-                      onClick={() => onSelectPunch && onSelectPunch(punch)}
-                      tabIndex={0}
-                      onKeyDown={(e) => e.key === 'Enter' && onSelectPunch && onSelectPunch(punch)}
-                    >
-                      <td>
-                        <span className="punch-id-mono">{formatPunchId(punch)}</span>
-                      </td>
-                      <td>
-                        <span
-                          className="trade-stamp"
-                          style={{ backgroundColor: tr.color }}
-                          title={tr.name || tr.code}
-                        >
-                          {tr.code}
-                        </span>
-                      </td>
-                      <td className="punch-issue-cell">
-                        <div className="punch-issue-title">{punch.title}</div>
-                        <div className="punch-issue-location">
-                          {punch.gridLocation && (
-                            <>
-                              <span className="punch-issue-grid">Grid {punch.gridLocation}</span>
-                              <span>•</span>
-                            </>
-                          )}
-                          <span>{roomLabel}</span>
-                        </div>
-                      </td>
-                      <td>{getPriorityBadge(punch.priority)}</td>
-                      <td>{getStatusBadge(punch.status)}</td>
-                      <td>
-                        <div className="punch-assignee-name">{assigneeMeta.primaryLabel}</div>
-                        {assigneeMeta.secondaryLabel && (
-                          <div className="punch-assignee-company">{assigneeMeta.secondaryLabel}</div>
-                        )}
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <span className="punch-due-date">{dueLabel}</span>
-                      </td>
-                      {onExportProject && (
-                        <td
-                          className="punch-export-cell"
-                          onClick={(e) => e.stopPropagation()}
-                          onKeyDown={(e) => e.stopPropagation()}
-                        >
-                          <div
-                            className="punch-export-anchor"
-                            ref={openExportPinId === punch.id ? exportPopoverRef : null}
-                          >
-                            <button
-                              type="button"
-                              className={`punch-row-export-btn ${openExportPinId === punch.id ? 'is-open' : ''}`}
-                              aria-label={`Export ${formatPunchId(punch)}`}
-                              aria-haspopup="menu"
-                              aria-expanded={openExportPinId === punch.id}
-                              title={`Export ${formatPunchId(punch)} (PDF or CSV)`}
-                              disabled={exportingPinId === punch.id}
-                              onClick={(e) => handleToggleExportMenu(e, punch.id)}
-                            >
-                              {exportingPinId === punch.id ? (
-                                <Loader2 size={14} className="punch-export-spinner" aria-hidden="true" />
-                              ) : (
-                                <Download size={14} aria-hidden="true" />
-                              )}
-                            </button>
-
-                            {openExportPinId === punch.id && exportMenuPos && (
-                              <div
-                                className={`punch-row-export-menu ${exportMenuPos.openUp ? 'is-up' : ''}`}
-                                role="menu"
-                                aria-label={`Export ${formatPunchId(punch)} format`}
-                                style={{
-                                  top: exportMenuPos.top,
-                                  bottom: exportMenuPos.bottom,
-                                  right: exportMenuPos.right,
-                                }}
-                              >
-                                <div className="punch-row-export-header">
-                                  Export {formatPunchId(punch)}
-                                </div>
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  className="punch-row-export-item"
-                                  disabled={exportingPinId === punch.id}
-                                  onClick={() => handleExportSinglePin(punch, 'punch-report')}
-                                >
-                                  <FileText size={14} aria-hidden="true" />
-                                  <span className="punch-row-export-item-text">
-                                    <strong>Summary Report</strong>
-                                    <span>.pdf</span>
-                                  </span>
-                                </button>
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  className="punch-row-export-item"
-                                  disabled={exportingPinId === punch.id}
-                                  onClick={() => handleExportSinglePin(punch, 'csv')}
-                                >
-                                  <FileSpreadsheet size={14} aria-hidden="true" />
-                                  <span className="punch-row-export-item-text">
-                                    <strong>Raw Data</strong>
-                                    <span>.csv</span>
-                                  </span>
-                                </button>
-                                {rowExportError && (
-                                  <div className="punch-row-export-error" role="alert">
-                                    {rowExportError}
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-
-                {filteredPunches.length === 0 && (
-                  <tr>
-                    <td colSpan={onExportProject ? 8 : 7}>
-                      <div className="dashboard-empty-state">
-                        <div className="dashboard-empty-state__icon">
-                          <ClipboardList size={22} />
-                        </div>
-                        <h3 className="dashboard-empty-state__title">No matching punch items</h3>
-                        <p className="dashboard-empty-state__desc">
-                          {searchQuery
-                            ? `No punch items match "${searchQuery}". Try searching for another term.`
-                            : `There are currently no items under the "${filterStatus}" status filter.`}
-                        </p>
-                        {(searchQuery || filterStatus !== 'All') && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSearchQuery('');
-                              setFilterStatus('All');
-                            }}
-                            className="dashboard-btn-secondary"
-                            style={{ height: 32, padding: '0 12px', fontSize: 12, marginTop: 4 }}
-                          >
-                            <RotateCcw size={13} />
-                            <span>Reset Filters</span>
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+        <div className="status-strip__segments" role="group" aria-label="Filter the list by status">
+          {STATUS_SEGMENTS.map((seg) => (
+            <button
+              key={seg.key}
+              type="button"
+              className={`status-seg status-seg--${seg.key}`}
+              style={{ '--share': Math.max(counts[seg.key], counts.all ? counts.all * 0.12 : 1) }}
+              aria-pressed={filter === seg.key}
+              onClick={() => setFilter(filter === seg.key ? 'all' : seg.key)}
+            >
+              <span className="status-seg__bar" aria-hidden="true" />
+              <span className="status-seg__count">{counts[seg.key]}</span>
+              <span className="status-seg__label">{seg.label}</span>
+            </button>
+          ))}
         </div>
+      </section>
 
-        {/* Right: Slim Rail (Approval Queue & Recent Activity ONLY) */}
-        <aside className="dashboard-sidebar-column" aria-label="Field coordination">
-          {/* 1. Approval Queue */}
-          <div className="dashboard-rail-card">
-            <div className="dashboard-rail-card__header">
-              <h2 className="dashboard-rail-card__title">
-                <Clock size={15} color="#B45309" />
-                <span>Approval Queue</span>
-              </h2>
-              <span className="dashboard-rail-card__badge">{reviewQueue.length} pending</span>
+      {currentUser?.isDemo ? (
+        <section className="dashboard-demo">
+          <h2>You're viewing a demo</h2>
+          <p>Blueprints, punch items, documents and photos are hidden in the demo. Sign in to see your projects.</p>
+          {onSignIn && (
+            <Button variant="primary" onClick={onSignIn}>Sign in</Button>
+          )}
+        </section>
+      ) : (
+        <div className="dashboard-main-grid">
+          {/* ── Punch list ────────────────────────────────────────────── */}
+          <section className="dashboard-list" aria-labelledby="dashboard-list-title" ref={listRef}>
+            <div className="dashboard-list__toolbar">
+              <div>
+                <h2 id="dashboard-list-title" className="dashboard-list__title">
+                  {filter === 'all' ? 'All items' : FILTER_LABEL[filter]}
+                </h2>
+                <p className="dashboard-list__sub" aria-live="polite">
+                  {filteredPunches.length} {filteredPunches.length === 1 ? 'item' : 'items'}
+                  {hasFilters && (
+                    <>
+                      {' · '}
+                      <button type="button" className="dashboard-link" onClick={() => { setSearchQuery(''); setFilter('all'); }}>
+                        Show all
+                      </button>
+                    </>
+                  )}
+                </p>
+              </div>
+              <SearchInput
+                id="dashboard-punch-filter"
+                name="punchFilter"
+                className="dashboard-search"
+                placeholder="Filter by title, trade, assignee…"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Filter punch list"
+              />
             </div>
 
-            {reviewQueue.length > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
-                {reviewQueue.map((item) => (
-                  <div key={item.id} className="approval-item-card">
-                    <div className="approval-item-card__top">
-                      <span className="punch-id-mono">{formatPunchId(item)}</span>
-                      {(item.gridLocation || item.room_location) && (
-                        <span style={{ fontSize: 11, fontFamily: 'var(--font-mono, monospace)', color: '#78716C' }}>
-                          {item.gridLocation ? `Grid ${item.gridLocation}` : item.room_location}
-                        </span>
-                      )}
-                    </div>
+            <div className="dashboard-table-scroll">
+              <table className="ui-table dashboard-table">
+                <thead>
+                  <tr>
+                    {sortHeader('id', 'No.', 'col-id')}
+                    {sortHeader('trade', 'Trade', 'col-trade')}
+                    {sortHeader('title', 'Issue and location', 'col-issue')}
+                    {sortHeader('priority', 'Priority', 'col-priority')}
+                    {sortHeader('status', 'Status', 'col-status')}
+                    {sortHeader('assignee', 'Assignee', 'col-assignee')}
+                    {sortHeader('dueDate', 'Due', 'col-due is-end')}
+                    {onExportProject && <th className="col-export is-end" scope="col"><span className="sr-only">Export</span></th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredPunches.map((punch) => {
+                    const tr = resolveTradeInfo(punch);
+                    const assignee = resolvePinAssignee(punch);
+                    const sKey = statusKey(punch.status);
+                    const grid = punch.gridLocation || punch.grid_location;
+                    const room = punch.room || punch.room_location;
+                    const idLabel = formatPunchId(punch);
+                    return (
+                      <tr
+                        key={punch.id}
+                        className={isCritical(punch) ? 'is-danger' : undefined}
+                        onClick={() => onSelectPunch && onSelectPunch(punch)}
+                        tabIndex={onSelectPunch ? 0 : undefined}
+                        onKeyDown={(e) => {
+                          if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget && onSelectPunch) {
+                            e.preventDefault();
+                            onSelectPunch(punch);
+                          }
+                        }}
+                      >
+                        <td className="col-id"><span className="dashboard-num">{idLabel}</span></td>
+                        <td className="col-trade"><TradeStamp trade={tr} /></td>
+                        <td className="col-issue">
+                          <div className="dashboard-issue__title">{punch.title}</div>
+                          {(grid || room) && (
+                            <div className="dashboard-issue__where">
+                              {grid && <span>Grid {grid}</span>}
+                              {grid && room && <span aria-hidden="true"> · </span>}
+                              {room && <span>{room}</span>}
+                            </div>
+                          )}
+                        </td>
+                        <td className="col-priority"><PriorityChip priority={punch.priority} /></td>
+                        <td className="col-status"><StatusChip kind="punch" status={STATUS_SEGMENTS.find((s) => s.key === sKey).chip} /></td>
+                        <td className="col-assignee">
+                          <div className="dashboard-assignee" title={assignee.primaryLabel}>{assignee.primaryLabel}</div>
+                          {assignee.secondaryLabel && <div className="dashboard-assignee__company" title={assignee.secondaryLabel}>{assignee.secondaryLabel}</div>}
+                        </td>
+                        <td className="col-due is-end"><span className="dashboard-due">{punch.dueDate || punch.due_date || '—'}</span></td>
+                        {onExportProject && (
+                          <td className="col-export is-end" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                            <div className="punch-export-anchor" ref={openExportPinId === punch.id ? exportPopoverRef : null}>
+                              <button
+                                type="button"
+                                className={`punch-row-export-btn${openExportPinId === punch.id ? ' is-open' : ''}`}
+                                aria-label={`Export ${idLabel}`}
+                                aria-haspopup="menu"
+                                aria-expanded={openExportPinId === punch.id}
+                                title={`Export ${idLabel} as PDF or CSV`}
+                                disabled={exportingPinId === punch.id}
+                                onClick={(e) => handleToggleExportMenu(e, punch.id)}
+                              >
+                                {exportingPinId === punch.id
+                                  ? <Loader2 size={16} className="punch-export-spinner" aria-hidden="true" />
+                                  : <Download size={16} aria-hidden="true" />}
+                              </button>
 
-                    <div className="approval-item-card__title">{item.title}</div>
+                              {openExportPinId === punch.id && exportMenuPos && (
+                                <div
+                                  className={`punch-row-export-menu${exportMenuPos.openUp ? ' is-up' : ''}`}
+                                  role="menu"
+                                  aria-label={`Export ${idLabel} format`}
+                                  style={{ top: exportMenuPos.top, bottom: exportMenuPos.bottom, right: exportMenuPos.right }}
+                                >
+                                  <div className="punch-row-export-header">Export {idLabel}</div>
+                                  <button type="button" role="menuitem" className="punch-row-export-item" disabled={exportingPinId === punch.id} onClick={() => handleExportSinglePin(punch, 'punch-report')}>
+                                    <FileText size={16} aria-hidden="true" />
+                                    <span className="punch-row-export-item-text"><strong>Summary report</strong><span>PDF</span></span>
+                                  </button>
+                                  <button type="button" role="menuitem" className="punch-row-export-item" disabled={exportingPinId === punch.id} onClick={() => handleExportSinglePin(punch, 'csv')}>
+                                    <FileSpreadsheet size={16} aria-hidden="true" />
+                                    <span className="punch-row-export-item-text"><strong>Raw data</strong><span>CSV</span></span>
+                                  </button>
+                                  {rowExportError && <div className="punch-row-export-error" role="alert">{rowExportError}</div>}
+                                </div>
+                              )}
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
 
-                    <div className="approval-item-card__bottom">
-                      <span className="approval-item-card__by">
-                        By {resolvePinAssignee(item).primaryLabel || 'Subcontractor'}
-                      </span>
-                      {onApprovePunch && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onApprovePunch(item.id);
-                          }}
-                          className="approval-btn"
-                          title="Sign off & verify punch remediation"
+                  {filteredPunches.length === 0 && (
+                    <tr className="ui-table__full">
+                      <td colSpan={colCount}>
+                        <EmptyState
+                          icon={ClipboardList}
+                          title={punchItems.length === 0 ? 'No punch items yet' : 'Nothing matches'}
+                          action={hasFilters ? (
+                            <Button size="sm" icon={<RotateCcw size={14} aria-hidden="true" />} onClick={() => { setSearchQuery(''); setFilter('all'); }}>
+                              Show all items
+                            </Button>
+                          ) : null}
                         >
-                          <Check size={13} strokeWidth={2.5} />
-                          <span>Approve</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div style={{ textAlign: 'center', padding: '16px 8px', color: '#78716C', fontSize: 12 }}>
-                <CheckCircle2 size={24} color="#16A34A" style={{ display: 'block', margin: '0 auto 6px' }} />
-                <div style={{ fontWeight: 600, color: '#18181B' }}>All submissions reviewed</div>
-                <div style={{ fontSize: 11, color: '#78716C', marginTop: 2 }}>
-                  No punch items currently awaiting sign-off.
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* 2. Recent Activity */}
-          <div className="dashboard-rail-card">
-            <div className="dashboard-rail-card__header">
-              <h2 className="dashboard-rail-card__title">
-                <span>Recent Activity</span>
-              </h2>
-              <span style={{ fontSize: 11, color: '#78716C', fontWeight: 600 }}>Field Updates</span>
+                          {punchItems.length === 0
+                            ? 'Open a blueprint and tap the sheet to drop the first pin.'
+                            : searchQuery
+                              ? `No items match “${searchQuery}”${filter !== 'all' ? ` in ${FILTER_LABEL[filter].toLowerCase()}` : ''}.`
+                              : `No items are ${FILTER_LABEL[filter].toLowerCase()} right now.`}
+                        </EmptyState>
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </div>
+          </section>
 
-            {recentActivities.length > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
-                {recentActivities.map((act, idx) => (
-                  <div key={idx} className="activity-item">
-                    <div className="activity-node" style={{ backgroundColor: act.color || 'var(--amber)' }} />
-                    <div className="activity-content">
-                      <div className="activity-action">{formatAuditAction(act.action)}</div>
-                      <div className="activity-meta">
-                        {act.by}{act.meta ? ` • ${act.meta}` : ''}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div style={{ textAlign: 'center', padding: '16px 8px', color: '#78716C', fontSize: 12 }}>
-                No recent field activity recorded yet.
-              </div>
-            )}
-          </div>
-        </aside>
-      </div>
+          {/* ── Rail: needs you + recent activity ─────────────────────── */}
+          <aside className="dashboard-rail" aria-label="Your work and recent activity">
+            <section className="rail-card rail-card--needs" aria-labelledby="needs-you-title">
+              <header className="rail-card__head">
+                <h2 id="needs-you-title" className="rail-card__title">
+                  {canApprove ? 'Waiting for your sign-off' : 'Assigned to you'}
+                </h2>
+                {needsYou.length > 0 && <span className="rail-card__count">{needsYou.length}</span>}
+              </header>
+
+              {needsYou.length > 0 ? (
+                <>
+                  <ul className="needs-list">
+                    {needsYou.slice(0, 5).map((item) => {
+                      const grid = item.gridLocation || item.grid_location;
+                      return (
+                        <li key={item.id} className="needs-item">
+                          <button type="button" className="needs-item__open" onClick={() => onSelectPunch && onSelectPunch(item)}>
+                            <span className="needs-item__top">
+                              <span className="dashboard-num">{formatPunchId(item)}</span>
+                              {grid && <span className="needs-item__where">Grid {grid}</span>}
+                            </span>
+                            <span className="needs-item__title">{item.title}</span>
+                          </button>
+                          {canApprove && (
+                            <Button
+                              size="sm"
+                              variant="go"
+                              icon={<Check size={14} strokeWidth={2.5} aria-hidden="true" />}
+                              onClick={() => onApprovePunch(item.id)}
+                              aria-label={`Approve ${formatPunchId(item)}: ${item.title}`}
+                            >
+                              Approve
+                            </Button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {needsYou.length > 5 && canApprove && (
+                    <button type="button" className="dashboard-link rail-card__more" onClick={() => showInList('review')}>
+                      See all {needsYou.length} in the list
+                    </button>
+                  )}
+                </>
+              ) : (
+                <div className="rail-empty">
+                  <Inbox size={20} aria-hidden="true" />
+                  <p className="rail-empty__title">{canApprove ? 'Nothing to sign off' : 'Nothing assigned to you'}</p>
+                  <p className="rail-empty__body">
+                    {canApprove
+                      ? 'When a trade marks an item fixed, it shows up here for you to approve.'
+                      : onOpenBlueprint
+                        ? 'Open the blueprint to walk the floor and drop pins.'
+                        : 'Items assigned to you will show up here.'}
+                  </p>
+                  {!canApprove && onOpenBlueprint && (
+                    <Button size="sm" icon={<Layers size={14} aria-hidden="true" />} onClick={onOpenBlueprint}>Open blueprint</Button>
+                  )}
+                </div>
+              )}
+            </section>
+
+            <section className="rail-card" aria-labelledby="activity-title">
+              <header className="rail-card__head">
+                <h2 id="activity-title" className="rail-card__title">Recent activity</h2>
+              </header>
+              {activity.field.length === 0 && activity.accounts.length === 0 ? (
+                <p className="rail-empty__body rail-empty__body--solo">No activity yet. Changes to pins, photos and comments show up here.</p>
+              ) : (
+                <>
+                  {activity.field.length > 0 && (
+                    <>
+                      {activity.accounts.length > 0 && <h3 className="activity-group">Field</h3>}
+                      {renderActivity(activity.field)}
+                    </>
+                  )}
+                  {activity.accounts.length > 0 && (
+                    <>
+                      <h3 className="activity-group">Accounts</h3>
+                      {renderActivity(activity.accounts)}
+                    </>
+                  )}
+                </>
+              )}
+            </section>
+          </aside>
+        </div>
       )}
     </div>
   );
