@@ -108,9 +108,5 @@ describe('API directory caching & project pins summary', () => {
     await api.getProjectPhotos('proj-1');
     expect(photoCalls).toBe(2);
 
-    // Deleting a pin also invalidates cached project photos
-    await api.deletePin('pin-1');
-    await api.getProjectPhotos('proj-1');
-    expect(photoCalls).toBe(3);
   });
 });

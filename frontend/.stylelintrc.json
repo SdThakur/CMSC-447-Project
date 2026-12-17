@@ -1,0 +1,40 @@
+{
+  "rules": {
+    "color-no-hex": [
+      true,
+      {
+        "severity": "warning",
+        "message": "Use a color token from src/styles/theme.css (DESIGN_PLAN.md B2)"
+      }
+    ],
+    "declaration-no-important": [
+      true,
+      {
+        "severity": "warning"
+      }
+    ],
+    "declaration-property-value-allowed-list": [
+      {
+        "z-index": [
+          "/^var\\(--z-/",
+          "/^-?[0-9]$/",
+          "auto"
+        ]
+      },
+      {
+        "severity": "warning",
+        "message": "Use a --z-* layer token (DESIGN_PLAN.md B4)"
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": [
+        "src/styles/theme.css"
+      ],
+      "rules": {
+        "color-no-hex": null
+      }
+    }
+  ]
+}

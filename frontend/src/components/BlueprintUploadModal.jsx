@@ -546,7 +546,7 @@ export default function BlueprintUploadModal({
                 <div className="bp-success-sheets">
                   {uploadedSheets.map((s) => (
                     <div key={s.id} className="bp-success-sheet">
-                      <FileText size={14} color="#D97706" aria-hidden="true" />
+                      <FileText size={14} color="var(--amber)" aria-hidden="true" />
                       <span className="bp-chip-number">{s.sheet_number || s.number}</span>
                       <span className="bp-success-sheet-name">{s.name || s.title}</span>
                       <span className="bp-badge-rev">{s.version || 'Rev 1'}</span>
@@ -574,7 +574,7 @@ export default function BlueprintUploadModal({
                   {mode === 'version' ? (
                     <>
                       <div className="bp-form-section-title">
-                        <RefreshCw size={14} color="#D97706" aria-hidden="true" />
+                        <RefreshCw size={14} color="var(--amber)" aria-hidden="true" />
                         <span>Target Blueprint</span>
                       </div>
 
@@ -653,7 +653,7 @@ export default function BlueprintUploadModal({
                   ) : (
                     <>
                       <div className="bp-form-section-title">
-                        <Building2 size={14} color="#D97706" aria-hidden="true" />
+                        <Building2 size={14} color="var(--amber)" aria-hidden="true" />
                         <span>Building &amp; Floor Assignment</span>
                       </div>
 
@@ -688,7 +688,7 @@ export default function BlueprintUploadModal({
                       <div className="bp-form-section-divider" />
 
                       <div className="bp-form-section-title">
-                        <Layers size={14} color="#D97706" aria-hidden="true" />
+                        <Layers size={14} color="var(--amber)" aria-hidden="true" />
                         <span>Plan Sheet Classification</span>
                       </div>
 

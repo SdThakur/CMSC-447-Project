@@ -9,13 +9,13 @@
   width: 100vw;
   overflow: hidden;
   font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
-  background-color: var(--bg, #F8F7F4);
+  background-color: var(--bg, var(--vellum));
 }
 
 /* ── Left Hero Panel ── */
 .login-hero-panel {
   flex: 1.05;
-  background-color: #18181B;
+  background-color: var(--graphite);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -23,7 +23,7 @@
   padding: 40px 48px;
   color: #FFFFFF;
   overflow: hidden;
-  border-right: 1px solid #27272A;
+  border-right: 1px solid var(--ink-subtle);
 }
 
 .login-hero-grid {
@@ -50,7 +50,7 @@
   width: 44px;
   height: 44px;
   border-radius: 10px;
-  background-color: var(--amber, #D97706);
+  background-color: var(--amber);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -66,11 +66,11 @@
 }
 
 .login-brand-highlight {
-  color: var(--amber, #D97706);
+  color: var(--amber);
 }
 
 .login-brand-badge {
-  font-size: 11px;
+  font-size: var(--text-12);
   color: #A1A1AA;
   letter-spacing: 0.01em;
   font-weight: 500;
@@ -92,7 +92,7 @@
   background-color: rgba(217, 119, 6, 0.12);
   border: 1px solid rgba(217, 119, 6, 0.25);
   color: #FCD34D;
-  font-size: 11px;
+  font-size: var(--text-12);
   font-weight: 500;
   margin-bottom: 20px;
   letter-spacing: 0.01em;
@@ -123,7 +123,7 @@
 /* ── Right Sign-in Panel ── */
 .login-main-panel {
   flex: 1;
-  background-color: var(--bg, #F8F7F4);
+  background-color: var(--bg, var(--vellum));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -137,7 +137,7 @@
   max-width: 420px;
   background-color: #FFFFFF;
   border-radius: var(--radius-card, 16px);
-  border: 1.5px solid var(--border, #DCD5C8);
+  border: 1.5px solid var(--border, var(--graphite-14));
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.06), 0 8px 10px -6px rgba(0, 0, 0, 0.04);
   padding: 28px 30px 22px;
 }
@@ -150,7 +150,7 @@
 .login-card-title {
   font-size: 26px;
   font-weight: 700;
-  color: var(--ink, #18181B);
+  color: var(--ink, var(--graphite));
   margin: 0;
   letter-spacing: -0.02em;
   line-height: 1.2;
@@ -159,7 +159,7 @@
 .login-card-subtitle {
   font-size: 13.5px;
   font-weight: 500;
-  color: var(--text-muted, #52525B);
+  color: var(--text-muted, var(--graphite-60));
   margin: 6px 0 0 0;
   line-height: 1.4;
 }
@@ -181,7 +181,7 @@
   text-align: left;
   font-size: 12px;
   font-weight: 700;
-  color: var(--ink, #18181B);
+  color: var(--ink, var(--graphite));
   margin-bottom: 6px;
 }
 
@@ -197,7 +197,7 @@
   left: 12px;
   top: 50%;
   transform: translateY(-50%);
-  color: var(--text-muted, #71717A);
+  color: var(--text-muted, var(--graphite-45));
   pointer-events: none;
   z-index: 2;
 }
@@ -214,15 +214,15 @@
   padding-right: 12px;
   font-size: 14px;
   border-radius: 8px;
-  border: 1.5px solid var(--border, #DCD5C8);
+  border: 1.5px solid var(--border, var(--graphite-14));
   background-color: #FFFFFF;
-  color: var(--ink, #18181B);
+  color: var(--ink, var(--graphite));
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .login-input:focus {
   outline: none;
-  border-color: var(--amber, #D97706);
+  border-color: var(--amber);
   box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.14);
 }
 
@@ -241,7 +241,7 @@
   gap: 8px;
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--text-secondary, #3F3F46);
+  color: var(--text-secondary, var(--graphite-80));
   cursor: pointer;
   user-select: none;
 }
@@ -249,14 +249,14 @@
 .login-remember-checkbox {
   width: 16px;
   height: 16px;
-  accent-color: var(--amber, #D97706);
+  accent-color: var(--amber);
   cursor: pointer;
   border-radius: 4px;
 }
 
 .login-forgot-link {
   font-size: 12px;
-  color: var(--amber, #D97706);
+  color: var(--amber);
   text-decoration: none;
   font-weight: 600;
   transition: color 0.12s ease;
@@ -264,7 +264,7 @@
 
 .login-forgot-link:hover {
   text-decoration: underline;
-  color: #B45309;
+  color: var(--hivis-ink);
 }
 
 /* ── Error Banner ── */
@@ -299,7 +299,7 @@
   justify-content: center;
   gap: 8px;
   border-radius: 8px;
-  background-color: var(--amber, #D97706);
+  background-color: var(--amber);
   color: #FFFFFF;
   border: none;
   cursor: pointer;
@@ -308,7 +308,7 @@
 }
 
 .login-submit-btn:hover:not(:disabled) {
-  background-color: #B45309;
+  background-color: var(--hivis-ink);
 }
 
 .login-submit-btn:active:not(:disabled) {
@@ -325,18 +325,18 @@
   margin-top: 18px;
   padding: 10px 12px;
   border-radius: 8px;
-  background-color: var(--surface-muted, #F7F5F0);
-  border: 1px solid var(--border-subtle, #EDE8DF);
+  background-color: var(--surface-muted, var(--surface-muted));
+  border: 1px solid var(--border-subtle, var(--graphite-08));
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: var(--text-12);
   line-height: 1.45;
-  color: var(--text-muted, #52525B);
+  color: var(--text-muted, var(--graphite-60));
 }
 
 .login-managed-icon {
-  color: var(--amber, #D97706);
+  color: var(--amber);
   flex-shrink: 0;
   margin-top: 1px;
 }
@@ -345,13 +345,13 @@
 .login-trust-line {
   margin-top: 14px;
   padding-top: 12px;
-  border-top: 1px solid var(--border-subtle, #EDE8DF);
+  border-top: 1px solid var(--border-subtle, var(--graphite-08));
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-size: 11px;
-  color: var(--text-muted, #52525B);
+  font-size: var(--text-12);
+  color: var(--text-muted, var(--graphite-60));
   text-align: center;
   line-height: 1.35;
 }
@@ -359,9 +359,9 @@
 .login-compliance-footer {
   margin-top: 10px;
   text-align: center;
-  font-size: 10.5px;
+  font-size: var(--text-12);
   line-height: 1.45;
-  color: var(--text-light, #71717A);
+  color: var(--text-light, var(--graphite-45));
 }
 
 .login-compliance-footer p {
@@ -369,7 +369,7 @@
 }
 
 .login-compliance-footer a {
-  color: var(--amber, #D97706);
+  color: var(--amber);
   text-decoration: underline;
   font-weight: 600;
 }
@@ -401,7 +401,7 @@
     flex: none;
     padding: 24px 20px;
     border-right: none;
-    border-bottom: 1px solid #27272A;
+    border-bottom: 1px solid var(--ink-subtle);
     align-items: center;
     text-align: center;
   }

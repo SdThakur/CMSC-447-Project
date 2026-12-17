@@ -26,6 +26,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { TRADES } from '../data/mockData';
+import PinLayer from './viewer/PinLayer';
 import { hasCapability } from '../data/rbac';
 import { renderPdfToCanvas } from '../services/pdfRenderer';
 import { computeGridLocation } from '../utils/blueprintCoords';
@@ -51,7 +52,7 @@ function resolveTradeInfo(pin) {
   const disc = (pin?.discipline || '').toString().trim().toLowerCase();
   const mappedCode = DISCIPLINE_TO_TRADE[disc];
   if (mappedCode && TRADES[mappedCode]) return TRADES[mappedCode];
-  if (raw) return { code: raw.slice(0, 2), name: raw, color: '#D97706' };
+  if (raw) return { code: raw.slice(0, 2), name: raw, color: 'var(--amber)' };
   return TRADES.AC || { code: 'AC', name: 'Architectural', color: '#4F46E5' };
 }
 
@@ -227,6 +228,9 @@ export default function BlueprintViewer({
   const activePointersRef = useRef(new Map());
   const pinchStartDistRef = useRef(null);
   const pinchStartZoomRef = useRef(1);
+  const pinchStartPanRef = useRef({ x: 0, y: 0 });
+  const [showLegend, setShowLegend] = useState(false);
+  const pinchStartMidRef = useRef({ x: 0, y: 0 });
   const pointerOriginRef = useRef(null);
 
   // Cursor coordinates over the 1400x900 sheet
@@ -302,13 +306,15 @@ export default function BlueprintViewer({
     const { clientWidth, clientHeight } = containerRef.current;
     const sheetW = activeSheet?.dimensions?.width || 1400;
     const sheetH = activeSheet?.dimensions?.height || 900;
-    const scaleX = (clientWidth - 80) / sheetW;
-    const scaleY = (clientHeight - 80) / sheetH;
-    const initialScale = Math.min(scaleX, scaleY, 1.2);
+    // Reserve room for the floating HUD: 72px top bar, 84px right toolbar, 56px bottom chips
+    const insets = { top: 72, right: 84, bottom: 56, left: 16 };
+    const availW = Math.max(clientWidth - insets.left - insets.right, 120);
+    const availH = Math.max(clientHeight - insets.top - insets.bottom, 120);
+    const initialScale = Math.min(availW / sheetW, availH / sheetH, 1.2);
     setZoom(initialScale);
     setPan({
-      x: (clientWidth - sheetW * initialScale) / 2,
-      y: (clientHeight - sheetH * initialScale) / 2
+      x: insets.left + (availW - sheetW * initialScale) / 2,
+      y: insets.top + (availH - sheetH * initialScale) / 2
     });
   }, [activeSheet]);
 
@@ -333,6 +339,13 @@ export default function BlueprintViewer({
       return nextZoom;
     });
   }, []);
+
+  // Tapping a pin group zooms in 2x around it (x, y are container coordinates)
+  const handleZoomToGroup = useCallback((x, y) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    zoomAtClientPoint(2, rect.left + x, rect.top + y);
+  }, [zoomAtClientPoint]);
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -365,13 +378,13 @@ export default function BlueprintViewer({
   // Double click to zoom in (disabled during pin/measure placement so clicks don't jump)
   const handleDoubleClick = (e) => {
     if (activeTool === 'dropPin' || activeTool === 'measure') return;
-    if (e.target.closest('.cad-pin-wrapper, .slide-over-drawer, .drawer-backdrop, .floating-hud, .glass-hud, [data-no-canvas-zoom]')) return;
+    if (e.target.closest('.sheet-pin, .slide-over-drawer, .drawer-backdrop, .floating-hud, .glass-hud, [data-no-canvas-zoom]')) return;
     zoomAtClientPoint(1.4, e.clientX, e.clientY);
   };
 
   // Pointer / Pan / Pinch-to-Zoom handlers (supports mouse, touch, and stylus; drag > 5px pans even in dropPin mode)
   const handlePointerDown = (e) => {
-    if (e.target.closest('.cad-pin-wrapper') || e.target.closest('.floating-hud') || e.target.closest('.slide-over-drawer')) {
+    if (e.target.closest('.sheet-pin') || e.target.closest('.floating-hud') || e.target.closest('.slide-over-drawer')) {
       return;
     }
     if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') {
@@ -391,6 +404,8 @@ export default function BlueprintViewer({
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
       pinchStartDistRef.current = dist || 1;
       pinchStartZoomRef.current = zoom;
+      pinchStartPanRef.current = { ...pan };
+      pinchStartMidRef.current = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
       pointerOriginRef.current = null;
       setIsPanning(false);
       return;
@@ -418,7 +433,16 @@ export default function BlueprintViewer({
       const pts = Array.from(activePointersRef.current.values());
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
       const nextZoom = Math.min(Math.max(pinchStartZoomRef.current * (dist / pinchStartDistRef.current), 0.25), 5.0);
+      // Keep the sheet point under the starting midpoint under the fingers' current midpoint
+      const rect = containerRef.current.getBoundingClientRect();
+      const mid0 = pinchStartMidRef.current;
+      const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+      const p0 = pinchStartPanRef.current;
+      const z0 = pinchStartZoomRef.current;
+      const sheetX = (mid0.x - rect.left - p0.x) / z0;
+      const sheetY = (mid0.y - rect.top - p0.y) / z0;
       setZoom(nextZoom);
+      setPan({ x: mid.x - rect.left - sheetX * nextZoom, y: mid.y - rect.top - sheetY * nextZoom });
       return;
     }
 
@@ -529,15 +553,15 @@ export default function BlueprintViewer({
   };
 
   // Calculate trades present on active sheet
+  // Same trade lookup as the pins, so the key always matches what is drawn
   const tradesOnSheetMap = {};
   currentSheetPins.forEach(p => {
-    const tradeKey = p.trade || p.discipline || 'AC';
-    tradesOnSheetMap[tradeKey] = (tradesOnSheetMap[tradeKey] || 0) + 1;
+    const trade = resolveTradeInfo(p);
+    const entry = tradesOnSheetMap[trade.code] || { ...trade, count: 0 };
+    entry.count += 1;
+    tradesOnSheetMap[trade.code] = entry;
   });
-  const tradesOnSheetList = Object.keys(tradesOnSheetMap).map(tradeKey => ({
-    ...(TRADES[tradeKey] || { code: String(tradeKey).slice(0, 2).toUpperCase(), name: String(tradeKey), color: 'var(--amber)' }),
-    count: tradesOnSheetMap[tradeKey]
-  }));
+  const tradesOnSheetList = Object.values(tradesOnSheetMap).sort((a, b) => b.count - a.count);
 
   // Calculate measurement distance if 2 points exist (scale: 1/8" = 1'-0" ~ 12px = 1 foot)
   let measureDistFeet = null;
@@ -785,8 +809,8 @@ export default function BlueprintViewer({
 
               {/* Sheet label badge — top-left corner overlay */}
               <g transform={`translate(12, ${(activeSheet?.dimensions?.height || 900) - 50})`}>
-                <rect width="240" height="38" rx="6" fill="rgba(24,24,27,0.82)" />
-                <text x="10" y="15" fontSize="10" fontWeight="700" fill="var(--amber)" fontFamily="var(--font-mono)" letterSpacing="0.06em">
+                <rect width="240" height="38" rx="4" fill="rgba(34,40,43,0.88)" />
+                <text x="10" y="15" fontSize="12" fontWeight="600" fill="var(--hivis)" fontFamily="var(--font-sans)">
                   {activeSheet.building_name || 'UPLOADED BLUEPRINT'}
                 </text>
                 <text x="10" y="29" fontSize="12" fontWeight="800" fill="#FFFFFF" fontFamily="var(--font-mono)">
@@ -980,78 +1004,23 @@ export default function BlueprintViewer({
           </svg>
         )} {/* end ternary: Mode A image | Mode B SVG */}
 
-        {/* -------------------------------------------------------------
-            PUNCH PINS (Teardrop CAD markers + Trade Stamp Overlays)
-            ------------------------------------------------------------- */}
-        {layers.pins && currentSheetPins.map((pin) => {
-          const isSelected = selectedPinId === pin.id;
-          const isCritical = pin.priority === 'Critical' && pin.status !== 'Resolved';
-          const tradeKey = pin.trade || pin.discipline || 'AC';
-          const tr = TRADES[tradeKey] || TRADES.AC || { code: 'PL', color: 'var(--amber)' };
-
-          // Convert percentage coordinates to pixel coordinates within 1400x900 canvas
-          const leftPx = (((pin.x_pct ?? pin.xPct ?? 50)) / 100) * 1400;
-          const topPx = (((pin.y_pct ?? pin.yPct ?? 50)) / 100) * 900;
-
-          return (
-            <div
-              key={pin.id}
-              className={`cad-pin-wrapper ${isSelected ? 'selected' : ''}`}
-              style={{ left: leftPx, top: topPx }}
-              onClick={(e) => {
-                e.stopPropagation();
-                onSelectPin(pin);
-              }}
-              title={`${pin.id} · [${tradeKey}] ${pin.title}`}
-            >
-              {/* Critical Pulsing Halo */}
-              {isCritical && <div className="cad-pin-halo" />}
-
-              {/* Selected Highlight Ring */}
-              {isSelected && <div className="cad-pin-selected-ring" />}
-
-              {/* Teardrop CAD Pin SVG */}
-              <svg width="36" height="48" viewBox="0 0 36 48" style={{ filter: 'drop-shadow(0 4px 8px rgba(0,0,0,0.25))' }}>
-                <path
-                  d="M18 2 C9.16 2 2 9.16 2 18 C2 28.5 18 46 18 46 C18 46 34 28.5 34 18 C34 9.16 26.84 2 18 2 Z"
-                  fill={tr.color}
-                  stroke="#FFFFFF"
-                  strokeWidth="2.5"
-                />
-                {/* Punch item number inside pin head */}
-                <text
-                  x="18"
-                  y="20"
-                  textAnchor="middle"
-                  fill="#FFFFFF"
-                  fontSize="12"
-                  fontWeight="900"
-                  fontFamily="var(--font-mono)"
-                >
-                  {pin.item_number ?? pin.number ?? (pin.id ? String(pin.id).slice(-3) : '')}
-                </text>
-              </svg>
-
-              {/* Overlapping 2-Letter Trade Stamp Badge */}
-              <div
-                className="trade-stamp-badge sm"
-                style={{
-                  position: 'absolute',
-                  right: -6,
-                  bottom: 12,
-                  backgroundColor: '#18181B',
-                  border: `2px solid ${tr.color}`,
-                  color: '#FFFFFF',
-                  boxShadow: '0 2px 6px rgba(0,0,0,0.3)'
-                }}
-              >
-                {pin.trade || pin.discipline || tr.code || 'PL'}
-              </div>
-            </div>
-          );
-        })}
         </div> {/* end inner relative wrapper */}
       </div>
+
+      {/* Punch pins: screen-space overlay, constant size at every zoom */}
+      {layers.pins && activeSheet && (
+        <PinLayer
+          pins={currentSheetPins}
+          sheetW={activeSheet?.dimensions?.width || 1400}
+          sheetH={activeSheet?.dimensions?.height || 900}
+          zoom={zoom}
+          pan={pan}
+          selectedPinId={selectedPinId}
+          onSelectPin={onSelectPin}
+          onZoomToGroup={handleZoomToGroup}
+          getTrade={resolveTradeInfo}
+        />
+      )}
 
       {/* -------------------------------------------------------------
           FLOATING GLASS HUD PANELS
@@ -1220,6 +1189,7 @@ export default function BlueprintViewer({
             onClick={() => onOpenUploadModal('new')}
             className="btn-icon"
             title="Upload New Blueprint or Revision"
+            aria-label="Upload blueprint"
             style={{ borderRadius: 8 }}
           >
             <Upload size={19} />
@@ -1232,6 +1202,8 @@ export default function BlueprintViewer({
             onClick={() => setActiveTool(activeTool === 'dropPin' ? 'select' : 'dropPin')}
             className="btn-icon"
             title="Drop New Punch Pin (click sheet to place)"
+            aria-label="Drop pin"
+            aria-pressed={activeTool === 'dropPin'}
             style={{
               backgroundColor: activeTool === 'dropPin' ? 'var(--amber)' : 'transparent',
               color: activeTool === 'dropPin' ? '#FFFFFF' : 'var(--ink)',
@@ -1250,6 +1222,8 @@ export default function BlueprintViewer({
           }}
           className="btn-icon"
           title="Measure Distance on Sheet"
+          aria-label="Measure distance"
+          aria-pressed={activeTool === 'measure'}
           style={{
             backgroundColor: activeTool === 'measure' ? 'var(--amber)' : 'transparent',
             color: activeTool === 'measure' ? '#FFFFFF' : 'var(--ink)',
@@ -1263,6 +1237,8 @@ export default function BlueprintViewer({
         <div style={{ position: 'relative' }}>
           <button
             onClick={() => setShowLayersMenu(!showLayersMenu)}
+            aria-label="Layers"
+            aria-expanded={showLayersMenu}
             className="btn-icon"
             title="Toggle Blueprint Layers"
             style={{
@@ -1349,55 +1325,46 @@ export default function BlueprintViewer({
           onClick={handleFitToSheet}
           className="btn-icon"
           title="Fit Drawing to Screen"
+          aria-label="Fit sheet to screen"
           style={{ borderRadius: 8 }}
         >
           <Maximize2 size={19} />
         </button>
       </div>
 
-      {/* 3. BOTTOM-LEFT: "Trades on Sheet" Legend */}
-      <div
-        className="glass-hud floating-hud"
-        style={{
-          position: 'absolute',
-          bottom: 20,
-          left: 20,
-          padding: '10px 14px',
-          maxWidth: 320,
-          zIndex: 25
-        }}
-      >
-        <div className="eyebrow" style={{ marginBottom: 6, color: 'var(--timber)' }}>
-          Trades on Sheet ({currentSheetPins.length} pins)
-        </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          {tradesOnSheetList.map((t) => (
-            <div
-              key={t.code}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-                padding: '3px 8px',
-                borderRadius: 6,
-                backgroundColor: 'var(--surface-muted)',
-                border: '1px solid var(--border-subtle)',
-                fontSize: 11
-              }}
-            >
-              <span className="trade-stamp-badge sm" style={{ backgroundColor: t.color }}>
-                {t.code}
-              </span>
-              <span style={{ fontWeight: 600, color: 'var(--ink)' }}>{(t.name || t.code || '').split('/')[0]}</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--text-muted)' }}>
-                ({t.count})
-              </span>
-            </div>
-          ))}
-          {tradesOnSheetList.length === 0 && (
-            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>No punch pins on this sheet.</div>
-          )}
-        </div>
+      {/* 3. BOTTOM-RIGHT: Trade key, collapsed to a chip until opened */}
+      <div className="viewer-legend floating-hud" data-no-canvas-zoom>
+        {showLegend && (
+          <div className="viewer-legend__panel" id="viewer-legend-panel">
+            {tradesOnSheetList.length === 0 ? (
+              <p className="viewer-legend__empty">No punch items on this sheet yet.</p>
+            ) : (
+              <ul className="viewer-legend__list">
+                {tradesOnSheetList.map((t) => (
+                  <li key={t.code}>
+                    <span className="viewer-legend__swatch type-condensed" style={{ backgroundColor: t.color }}>{t.code}</span>
+                    <span className="viewer-legend__name">{(t.name || t.code || '').split('/')[0].trim()}</span>
+                    <span className="viewer-legend__count">{t.count}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+        <button
+          type="button"
+          className="viewer-legend__chip"
+          aria-expanded={showLegend}
+          aria-controls="viewer-legend-panel"
+          onClick={() => setShowLegend((v) => !v)}
+        >
+          <span className="viewer-legend__dots" aria-hidden="true">
+            {tradesOnSheetList.slice(0, 4).map((t) => (
+              <span key={t.code} style={{ backgroundColor: t.color }} />
+            ))}
+          </span>
+          {currentSheetPins.length} {currentSheetPins.length === 1 ? 'item' : 'items'} · {tradesOnSheetList.length} {tradesOnSheetList.length === 1 ? 'trade' : 'trades'}
+        </button>
       </div>
 
       {/* 4. BOTTOM-CENTER: Live Coordinate HUD Chip */}
@@ -1411,10 +1378,9 @@ export default function BlueprintViewer({
         }}
       >
         <div className="hud-coord-chip">
-          <Crosshair size={14} color="var(--amber)" />
-          <span>X {cursorCoords.x_pct}% · Y {cursorCoords.y_pct}%</span>
-          <span style={{ color: '#71717A' }}>|</span>
-          <span style={{ color: '#FCD34D' }}>GRID {cursorCoords.grid}</span>
+          <Crosshair size={14} color="var(--hivis)" aria-hidden="true" />
+          <span>Grid {cursorCoords.grid}</span>
+          <span className="hud-coord-chip__xy">{cursorCoords.x_pct}%, {cursorCoords.y_pct}%</span>
         </div>
       </div>
 

@@ -94,12 +94,6 @@ export default defineConfig(({ mode }) => ({
               id.includes('node_modules/scheduler/')) {
             return 'vendor-react';
           }
-          // Framer Motion — animation library chunk
-          if (id.includes('node_modules/framer-motion') ||
-              id.includes('node_modules/motion-dom') ||
-              id.includes('node_modules/motion-utils')) {
-            return 'vendor-framer';
-          }
           // Supabase — auth & realtime, heavy but cached long-term
           if (id.includes('node_modules/@supabase')) {
             return 'vendor-supabase';

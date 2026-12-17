@@ -325,7 +325,7 @@ export default function Dashboard({
         action: log.action || log.details || 'Field update recorded',
         by: log.actor || log.actor_name || 'Field User',
         meta: log.time || log.timestamp || log.target || '',
-        color: log.color || '#D97706',
+        color: log.color || 'var(--amber)',
       }));
     }
     return punchItems
@@ -1013,7 +1013,7 @@ export default function Dashboard({
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 {recentActivities.map((act, idx) => (
                   <div key={idx} className="activity-item">
-                    <div className="activity-node" style={{ backgroundColor: act.color || '#D97706' }} />
+                    <div className="activity-node" style={{ backgroundColor: act.color || 'var(--amber)' }} />
                     <div className="activity-content">
                       <div className="activity-action">{formatAuditAction(act.action)}</div>
                       <div className="activity-meta">
