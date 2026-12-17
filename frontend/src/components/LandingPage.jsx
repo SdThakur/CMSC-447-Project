@@ -1,684 +1,263 @@
-import React, { useState, useEffect, useRef } from 'react';
-import {
-  HardHat,
-  MapPin,
-  ShieldCheck,
-  Zap,
-  WifiOff,
-  Layers,
-  ChevronDown,
-  ArrowRight,
-  CheckCircle2,
-  XCircle,
-  FileText,
-  Clock,
-  Eye,
-  Lock
-} from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ChevronDown, HardHat, Lock, MapPin, ScrollText, WifiOff } from 'lucide-react';
+import { Button, StatusChip, TradeBadge } from '../ui';
 import './LandingPage.css';
 
-/**
- * Mandatory Tagline Reveal Component (Skill Part B11)
- * Minimum two lines of text. Each word activates from subtle opacity (28%)
- * to 100% full color sequentially as it crosses the viewport trigger line.
- */
-function TaglineReveal() {
-  const containerRef = useRef(null);
-  const [activeCount, setActiveCount] = useState(0);
+/* Sample punch items for the hero sheet. Positions are percentages of the drawing. */
+const SAMPLE_PINS = [
+  { id: 101, x: 22, y: 30, trade: 'EL', status: 'open', title: 'Conduit junction box left open', room: 'Electrical room 102, grid A-2' },
+  { id: 104, x: 57, y: 62, trade: 'MP', status: 'in progress', title: 'Damper actuator missing', room: 'Mechanical shaft, grid B-3' },
+  { id: 109, x: 81, y: 26, trade: 'AC', status: 'in review', title: 'Fire door closer rubs the frame', room: 'Office suite A, grid D-1' },
+  { id: 88, x: 36, y: 76, trade: 'FP', status: 'resolved', title: 'Sprinkler head blocked by duct', room: 'Corridor 110, grid B-4' },
+];
 
-  const textLines = [
-    "Every defect anchored to the exact architectural coordinate.",
-    "Verified in the field and closed with executive authority."
-  ];
+const STEPS = [
+  { title: 'Upload the drawings', body: 'Add PDF or image sheets and file them by building and floor.' },
+  { title: 'Drop a pin on the defect', body: 'Tap the spot on the sheet, add a photo, pick the trade and a due date.', status: 'open' },
+  { title: 'The trade fixes it', body: 'The subcontractor sees the item, does the work and sends photos for review.', status: 'in review' },
+  { title: 'The GC signs it off', body: 'Only a general contractor or admin can close the item. Each step is logged.', status: 'resolved' },
+];
 
-  const words = textLines.join(" ").split(" ");
+const FEATURES = [
+  { Icon: MapPin, title: 'Pins stay on the spot', body: 'Pins are stored as a position on the sheet, not on the screen, so they stay put at any zoom and on any device.' },
+  { Icon: WifiOff, title: 'Works without signal', body: 'Saved sheets open offline. Changes wait on the device and sync when you reconnect.' },
+  { Icon: Lock, title: 'Only the GC closes items', body: 'Subcontractors can start work and send it for review. Closing an item needs a general contractor or admin.' },
+  { Icon: ScrollText, title: 'Every change is recorded', body: 'Status changes, photos and comments are kept in an activity log with who did what and when.' },
+];
 
-  useEffect(() => {
-    // Check for prefers-reduced-motion
-    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setActiveCount(words.length);
-      return;
-    }
+const FAQS = [
+  {
+    q: 'Does it work in basements and concrete cores?',
+    a: 'Yes. Sheets you have opened are saved on the device. You can view them and add pins and photos offline, and the changes sync when signal returns.',
+  },
+  {
+    q: 'Can a subcontractor close their own item?',
+    a: 'No. A subcontractor can mark an item in progress and send it for review with photos. A general contractor or admin approves it or sends it back.',
+  },
+  {
+    q: 'Which drawing files can I upload?',
+    a: 'PDF sheets (including multi-page sets) and images: PNG, JPEG and WebP.',
+  },
+  {
+    q: 'How do people get an account?',
+    a: 'There is no public sign-up. An admin invites each person and chooses their role, and an admin approves new accounts before they can see a project.',
+  },
+  {
+    q: 'Do we need to install anything?',
+    a: 'No. It runs in the browser on tablets, phones and desktops.',
+  },
+];
 
-    const handleScroll = () => {
-      if (!containerRef.current) return;
-      const rect = containerRef.current.getBoundingClientRect();
-      const windowHeight = window.innerHeight;
-
-      // Calculate progress between entering from bottom and reaching upper third
-      const start = windowHeight * 0.9;
-      const end = windowHeight * 0.35;
-      const progress = Math.min(Math.max((start - rect.top) / (start - end), 0), 1);
-
-      const targetCount = Math.floor(progress * words.length);
-      setActiveCount(targetCount);
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    handleScroll();
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, [words.length]);
+function SheetHero() {
+  const [selectedId, setSelectedId] = useState(SAMPLE_PINS[0].id);
+  const selected = SAMPLE_PINS.find((p) => p.id === selectedId) || SAMPLE_PINS[0];
+  const calloutLeft = selected.x > 55;
 
   return (
-    <section className="lp-section lp-tagline-section" ref={containerRef}>
-      <div className="lp-container">
-        <div className="lp-tagline-box">
-          <p className="heading-3">
-            {words.map((word, i) => (
-              <span
-                key={i}
-                className={`lp-tagline-word ${i <= activeCount ? 'is-active' : ''}`}
-              >
-                {word}
-              </span>
+    <figure className="lp-sheet" aria-label="Sample drawing sheet with punch items">
+      <div className="lp-sheet__stage">
+      <div className="lp-sheet__drawing">
+        <svg className="lp-sheet__svg" viewBox="0 0 1000 560" aria-hidden="true" focusable="false">
+          <g className="lp-sheet__grid">
+            {[120, 360, 620, 880].map((x, i) => (
+              <g key={x}>
+                <line x1={x} y1="24" x2={x} y2="536" />
+                <circle cx={x} cy="24" r="14" />
+                <text x={x} y="29">{'ABCD'[i]}</text>
+              </g>
             ))}
-          </p>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/**
- * Interactive Architectural Drawing Preview Card
- * Displays an SVG blueprint with coordinate grid and live trade pins.
- */
-function BlueprintHeroMockup({ onLaunch }) {
-  const [activePin, setActivePin] = useState('pin-1');
-
-  const pins = [
-    { id: 'pin-1', code: 'EL', num: '#102', x: 24, y: 34, trade: 'Electrical', title: 'Conduit junction unsealed', grid: 'A1 · Elec. Room 102', status: 'Pending Review', color: '#D97706' },
-    { id: 'pin-2', code: 'MP', num: '#204', x: 60, y: 56, trade: 'Mechanical', title: 'HVAC damper missing actuator', grid: 'B2 · Elevator Core', status: 'In Progress', color: '#0284C7' },
-    { id: 'pin-3', code: 'AC', num: '#109', x: 78, y: 28, trade: 'Architectural', title: 'Fire door closer clearance', grid: 'C1 · Office Suite A', status: 'Open', color: '#4F46E5' },
-    { id: 'pin-4', code: 'FP', num: '#088', x: 38, y: 74, trade: 'Fire Protection', title: 'Sprinkler head obstruction', grid: 'A2 · Mech. Shaft', status: 'Resolved', color: '#16A34A' }
-  ];
-
-  const selectedPin = pins.find((p) => p.id === activePin) || pins[0];
-
-  return (
-    <div className="lp-hero__card">
-      <div className="lp-hero__card-topbar">
-        <div className="lp-hero__sheet-meta">
-          <span className="lp-hero__sheet-badge">SHEET A-101</span>
-          <span className="lp-hero__sheet-title caption-1">
-            Level 01 Architectural Floor Plan · Rev 2
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={onLaunch}
-          className="btn-secondary button-sm"
-          style={{ height: '30px', padding: '0 12px' }}
-        >
-          Open in Canvas
-        </button>
-      </div>
-
-      <div className="lp-hero__card-viewport">
-        {/* CAD Blueprint SVG Layout */}
-        <svg
-          className="lp-blueprint-svg"
-          viewBox="0 0 1000 500"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          aria-hidden="true"
-        >
-          {/* Exterior Structural Walls */}
-          <rect x="60" y="40" width="880" height="420" stroke="#8C8270" strokeWidth="4" />
-
-          {/* Interior Partitions */}
-          <line x1="360" y1="40" x2="360" y2="460" stroke="#A89E8C" strokeWidth="2.5" />
-          <line x1="680" y1="40" x2="680" y2="460" stroke="#A89E8C" strokeWidth="2.5" />
-          <line x1="60" y1="250" x2="360" y2="250" stroke="#A89E8C" strokeWidth="2" strokeDasharray="6 4" />
-          <line x1="680" y1="220" x2="940" y2="220" stroke="#A89E8C" strokeWidth="2.5" />
-
-          {/* Core Elevator & Mechanical Shafts */}
-          <rect x="420" y="160" width="200" height="180" stroke="#78716C" strokeWidth="3" fill="#E2DCCF" fillOpacity="0.4" />
-          <line x1="420" y1="160" x2="620" y2="340" stroke="#78716C" strokeWidth="1" strokeDasharray="4 4" />
-          <line x1="620" y1="160" x2="420" y2="340" stroke="#78716C" strokeWidth="1" strokeDasharray="4 4" />
-
-          {/* Architectural Room Identification Labels */}
-          <text x="210" y="150" fill="#71717A" fontSize="13" fontWeight="600" textAnchor="middle" fontFamily="sans-serif">
-            ELECTRICAL ROOM 102
-          </text>
-          <text x="210" y="360" fill="#71717A" fontSize="13" fontWeight="600" textAnchor="middle" fontFamily="sans-serif">
-            MECHANICAL SHAFT
-          </text>
-          <text x="520" y="255" fill="#71717A" fontSize="14" fontWeight="700" textAnchor="middle" fontFamily="sans-serif">
-            ELEVATOR CORE
-          </text>
-          <text x="810" y="140" fill="#71717A" fontSize="13" fontWeight="600" textAnchor="middle" fontFamily="sans-serif">
-            OFFICE SUITE A
-          </text>
-          <text x="810" y="340" fill="#71717A" fontSize="13" fontWeight="600" textAnchor="middle" fontFamily="sans-serif">
-            MAIN CONCOURSE
-          </text>
-
-          {/* Coordinate Column Callouts */}
-          <circle cx="60" cy="40" r="12" fill="#FFFFFF" stroke="#8C8270" strokeWidth="1.5" />
-          <text x="60" y="44" fill="#18181B" fontSize="10" fontWeight="700" textAnchor="middle">A1</text>
-          <circle cx="360" cy="40" r="12" fill="#FFFFFF" stroke="#8C8270" strokeWidth="1.5" />
-          <text x="360" y="44" fill="#18181B" fontSize="10" fontWeight="700" textAnchor="middle">B1</text>
-          <circle cx="680" cy="40" r="12" fill="#FFFFFF" stroke="#8C8270" strokeWidth="1.5" />
-          <text x="680" y="44" fill="#18181B" fontSize="10" fontWeight="700" textAnchor="middle">C1</text>
-          <circle cx="940" cy="40" r="12" fill="#FFFFFF" stroke="#8C8270" strokeWidth="1.5" />
-          <text x="940" y="44" fill="#18181B" fontSize="10" fontWeight="700" textAnchor="middle">D1</text>
+            {[130, 280, 430].map((y, i) => (
+              <g key={y}>
+                <line x1="28" y1={y} x2="972" y2={y} />
+                <circle cx="28" cy={y} r="14" />
+                <text x="28" y={y + 5}>{i + 1}</text>
+              </g>
+            ))}
+          </g>
+          <g className="lp-sheet__walls">
+            <rect x="80" y="70" width="840" height="420" />
+            <line x1="360" y1="70" x2="360" y2="490" />
+            <line x1="680" y1="70" x2="680" y2="250" />
+            <line x1="680" y1="330" x2="680" y2="490" />
+            <line x1="80" y1="300" x2="300" y2="300" />
+            <line x1="680" y1="250" x2="920" y2="250" />
+            <rect x="440" y="200" width="160" height="150" />
+          </g>
+          <g className="lp-sheet__doors">
+            <path d="M300 300 A60 60 0 0 1 360 240" />
+            <path d="M680 330 A60 60 0 0 0 620 270" />
+          </g>
+          <g className="lp-sheet__labels">
+            <text x="220" y="190">Electrical 102</text>
+            <text x="220" y="400">Corridor 110</text>
+            <text x="520" y="280">Shaft</text>
+            <text x="800" y="160">Office suite A</text>
+            <text x="800" y="380">Concourse</text>
+          </g>
         </svg>
 
-        {/* Live Vector Pins */}
-        {pins.map((pin) => {
-          const isSelected = activePin === pin.id;
+        {SAMPLE_PINS.map((pin) => {
+          const isSelected = pin.id === selectedId;
+          const closed = pin.status === 'resolved';
           return (
             <button
               key={pin.id}
               type="button"
-              onClick={() => setActivePin(pin.id)}
-              className={`lp-pin${isSelected ? ' is-selected' : ''}`}
+              className={`lp-pin${isSelected ? ' is-selected' : ''}${closed ? ' is-closed' : ''}`}
               style={{ left: `${pin.x}%`, top: `${pin.y}%` }}
-              aria-label={`Inspect ${pin.trade} pin ${pin.num}: ${pin.title}`}
               aria-pressed={isSelected}
+              aria-label={`Item ${pin.id}: ${pin.title}`}
+              onClick={() => setSelectedId(pin.id)}
             >
-              <span
-                className="lp-pin__badge"
-                style={{
-                  backgroundColor: pin.color,
-                  boxShadow: isSelected ? '0 0 0 4px rgba(217, 119, 6, 0.28)' : '0 2px 6px rgba(24, 24, 27, 0.22)'
-                }}
-              >
-                {pin.code}
-              </span>
-              <span className="lp-pin__needle" style={{ backgroundColor: pin.color }} />
+              <span className="lp-pin__head type-condensed">{pin.id}</span>
             </button>
           );
         })}
 
-        {/* Active Inspection Detail Card (anchored inside viewport, never clips on mobile) */}
-        <div className="lp-pin-inspector" role="status" aria-live="polite">
-          <div className="lp-pin-inspector__head">
-            <span className="lp-pin-inspector__trade" style={{ color: selectedPin.color }}>
-              {selectedPin.trade} · {selectedPin.num}
-            </span>
-            <span className="lp-pin-inspector__status">{selectedPin.status}</span>
-          </div>
-          <p className="lp-pin-inspector__title">{selectedPin.title}</p>
-          <span className="lp-pin-inspector__grid">{selectedPin.grid}</span>
+        <div className="lp-sheet__titleblock">
+          <span className="type-condensed">A-101</span>
+          <span>Ground floor plan, rev 2</span>
         </div>
       </div>
+        <div
+          className={`lp-callout${calloutLeft ? ' lp-callout--left' : ''}`}
+          style={{ '--pin-x': `${selected.x}%`, '--pin-y': `${selected.y}%` }}
+          aria-live="polite"
+        >
+          <div className="lp-callout__head">
+            <TradeBadge trade={selected.trade} />
+            <span className="lp-callout__num type-condensed">#{selected.id}</span>
+            <StatusChip kind="punch" status={selected.status} />
+          </div>
+          <p className="lp-callout__title">{selected.title}</p>
+          <p className="lp-callout__room">{selected.room}</p>
+        </div>
 
-      {/* Quick Pin Strip for Touch / Keyboard Inspection */}
-      <div className="lp-hero__card-foot">
-        {pins.map((pin) => {
-          const isSelected = activePin === pin.id;
-          return (
-            <button
-              key={pin.id}
-              type="button"
-              onClick={() => setActivePin(pin.id)}
-              className={`lp-pin-chip${isSelected ? ' is-active' : ''}`}
-            >
-              <span className="lp-pin-chip__dot" style={{ backgroundColor: pin.color }} />
-              <span className="lp-pin-chip__code">{pin.code} {pin.num}</span>
-              <span className="lp-pin-chip__label">{pin.title}</span>
-            </button>
-          );
-        })}
       </div>
-    </div>
+      <figcaption className="lp-sheet__caption">Tap a pin to see the item.</figcaption>
+    </figure>
   );
 }
 
-/**
- * Main LandingPage Component
- */
 export default function LandingPage({ onLaunchWorkspace, onOpenLogin, onLegalPage }) {
   const [openFaq, setOpenFaq] = useState(0);
+  const [demoAvailable, setDemoAvailable] = useState(false);
 
-  const faqs = [
-    {
-      q: "How does PunchList Pro handle offline work inside concrete or underground cores?",
-      a: "The platform caches drawing sheets and active defect records locally in IndexedDB. Field superintendents can drop pins, attach photo records, and review architectural plans completely offline. When cellular signal is regained, queued edits synchronize automatically with verified conflict resolution."
-    },
-    {
-      q: "What prevents subcontractors from prematurely closing defect items?",
-      a: "The platform enforces strict role based state transitions. Specialty subcontractors can only mark defects as In Progress or submit remediation evidence for Contractor Review. Only General Contractors and Facility Administrators have permission to approve remediation and close pins."
-    },
-    {
-      q: "Which architectural drawing and blueprint file formats are supported?",
-      a: "PunchList Pro natively renders multi page vector and raster PDFs, CAD sheet exports, and standard drawing imagery (PNG, JPEG, WebP) with canvas level hardware acceleration for fast panning and zooming."
-    },
-    {
-      q: "Can field teams operate on tablets under bright sunlight?",
-      a: "Yes. The UI uses high contrast warm drafting surfaces, heavy touch targets (minimum 38px/44px), distinct trade color tags, and tabular numerals designed specifically for outdoor tablet legibility on active job sites."
-    },
-    {
-      q: "How are new subcontractors and field inspectors provisioned?",
-      a: "Authorized administrators generate cryptographically secure, single use invitation links. Subcontractors set their credentials through an onboarding flow and land directly inside their assigned project scope without open public registration."
-    },
-    {
-      q: "Can audit reports and punch logs be exported for owner handoff?",
-      a: "Yes. Every defect change, timestamp, field photo, and comment is immutably logged in the database and can be exported as structured PDF turnover packages for facility owners."
-    },
-    {
-      q: "Does the platform require specialized hardware or mobile app store installations?",
-      a: "No. PunchList Pro is built as a responsive progressive web application running in any modern browser on iPad, Android tablets, and desktop workstations without MDM barriers."
-    },
-    {
-      q: "How does vector coordinate anchoring differ from standard image pin dropping?",
-      a: "Standard tools place pins using container pixel offsets that drift whenever screens resize or zoom levels change. PunchList Pro calculates normalized coordinate percentages against the architectural drawing canvas, permanently locking pins to structural columns."
-    }
-  ];
+  useEffect(() => {
+    let active = true;
+    import('../services/api')
+      .then(({ api }) => (typeof api.getDemoStatus === 'function' ? api.getDemoStatus() : false))
+      .then((enabled) => { if (active) setDemoAvailable(Boolean(enabled)); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   return (
     <div className="lp-page">
-      {/* ── Floating Navigation Bar (B7) ───────────────────────────── */}
-      <header className="lp-nav-wrap">
-        <nav className="lp-nav">
-          <a href="#" className="lp-nav__brand">
-            <span className="lp-nav__logo">
-              <HardHat size={16} />
-            </span>
-            <span className="lp-nav__title">PunchList Pro</span>
-          </a>
-
-          <ul className="lp-nav__links">
-            <li><a href="#features" className="lp-nav__link title-4">Features</a></li>
-            <li><a href="#how-it-works" className="lp-nav__link title-4">How It Works</a></li>
-            <li><a href="#governance" className="lp-nav__link title-4">Governance</a></li>
-            <li><a href="#faq" className="lp-nav__link title-4">FAQ</a></li>
-          </ul>
-
-          <div className="lp-nav__actions">
-            <button
-              onClick={onOpenLogin}
-              className="btn-secondary button-sm"
-            >
-              Sign In
-            </button>
-            <button
-              onClick={onLaunchWorkspace}
-              className="btn-primary button-sm"
-            >
-              Launch Demo
-            </button>
-          </div>
+      <header className="lp-nav">
+        <a href="#top" className="lp-nav__brand">
+          <span className="lp-nav__logo" aria-hidden="true"><HardHat size={16} /></span>
+          <span>PunchList Pro</span>
+        </a>
+        <nav aria-label="Page sections" className="lp-nav__links">
+          <a href="#how-it-works">How it works</a>
+          <a href="#features">Features</a>
+          <a href="#questions">Questions</a>
         </nav>
+        <div className="lp-nav__actions">
+          <Button variant="secondary" size="sm" onClick={onOpenLogin}>Sign in</Button>
+        </div>
       </header>
 
-      <main>
-        {/* ── Section 1: Hero Section ───────────────────────────────── */}
-        <section className="lp-hero">
-          <div className="lp-container">
-            <h1 className="heading-1 lp-hero__title">
-              Defect tracking anchored to architectural drawings for construction teams
+      <main id="top">
+        <section className="lp-hero" aria-labelledby="lp-hero-title">
+          <div className="lp-hero__text">
+            <h1 id="lp-hero-title" className="lp-hero__title type-condensed">
+              Mark defects on the drawing. Track every fix to sign-off.
             </h1>
-
-            <p className="body-1 lp-hero__subtitle">
-              Replace coordinate drift, lost emails, and unverified fixes with vector pin annotations, instant field synchronization, and strict multi-tier closeout governance.
+            <p className="lp-hero__lede">
+              PunchList Pro puts each punch item on the sheet where it was found, with photos,
+              the trade responsible and who signed it off. It works on site, even without signal.
             </p>
-
             <div className="lp-hero__actions">
-              <button
-                type="button"
-                onClick={onLaunchWorkspace}
-                className="btn-primary button-md"
-              >
-                Launch Field Workspace
-                <ArrowRight size={18} />
-              </button>
-              <button
-                type="button"
-                onClick={onOpenLogin}
-                className="btn-secondary button-md"
-              >
-                Sign In to Project
-              </button>
+              <Button variant="primary" size="lg" onClick={onOpenLogin}>Sign in</Button>
+              {demoAvailable && (
+                <Button variant="ghost" size="lg" onClick={onLaunchWorkspace}>Try the demo</Button>
+              )}
             </div>
-
-            <p className="caption-1 lp-hero__proof-line">
-              <ShieldCheck size={16} style={{ color: '#16A34A', flexShrink: 0 }} />
-              <span>Pin-to-blueprint defect tracking, photo verification, and role-based closeout.</span>
-            </p>
-
-            {/* Interactive Drawing Stage Mockup */}
-            <BlueprintHeroMockup onLaunch={onLaunchWorkspace} />
+            <p className="lp-hero__note">Accounts are created by your project admin.</p>
           </div>
+          <SheetHero />
         </section>
 
-        {/* ── Section 3: Mandatory Tagline Reveal (B11) ───────────────── */}
-        <TaglineReveal />
-
-        {/* ── Section 4: Problem to Solution ─────────────────────────── */}
-        <section className="lp-section" id="features">
-          <div className="lp-container">
-            <div className="lp-section-head">
-              <h2 className="heading-2" style={{ color: '#18181B' }}>
-                Engineered for active jobsites, not generic spreadsheets
-              </h2>
-            </div>
-
-            <div className="lp-matrix-grid">
-              {/* Legacy Workflow */}
-              <div className="lp-matrix-card lp-matrix-card--negative">
-                <div className="lp-matrix-head">
-                  <XCircle size={18} style={{ color: '#DC2626', flexShrink: 0 }} />
-                  <span className="title-2" style={{ color: '#18181B', fontWeight: 600 }}>
-                    Paper plans &amp; email threads
-                  </span>
-                </div>
-                <ul className="lp-matrix-list">
-                  <li className="lp-matrix-item">
-                    <XCircle size={15} className="lp-matrix-item__icon" style={{ color: '#DC2626' }} />
-                    <span>Markup pins shift whenever drawings are zoomed or re-exported</span>
-                  </li>
-                  <li className="lp-matrix-item">
-                    <XCircle size={15} className="lp-matrix-item__icon" style={{ color: '#DC2626' }} />
-                    <span>Subcontractors mark work complete without GC inspection</span>
-                  </li>
-                  <li className="lp-matrix-item">
-                    <XCircle size={15} className="lp-matrix-item__icon" style={{ color: '#DC2626' }} />
-                    <span>Spotty basement signal drops field notes and photos</span>
-                  </li>
-                  <li className="lp-matrix-item">
-                    <XCircle size={15} className="lp-matrix-item__icon" style={{ color: '#DC2626' }} />
-                    <span>Fragmented spreadsheets stall closeout and owner handoff</span>
-                  </li>
-                </ul>
-              </div>
-
-              {/* PunchList Pro Standard */}
-              <div className="lp-matrix-card lp-matrix-card--positive">
-                <div className="lp-matrix-head">
-                  <CheckCircle2 size={18} style={{ color: '#B45309', flexShrink: 0 }} />
-                  <span className="title-2" style={{ color: '#18181B', fontWeight: 600 }}>
-                    The PunchList Pro standard
-                  </span>
-                </div>
-                <ul className="lp-matrix-list">
-                  <li className="lp-matrix-item">
-                    <CheckCircle2 size={15} className="lp-matrix-item__icon" style={{ color: '#16A34A' }} />
-                    <span>Pins stay locked to exact building &amp; floor coordinates at any zoom</span>
-                  </li>
-                  <li className="lp-matrix-item">
-                    <CheckCircle2 size={15} className="lp-matrix-item__icon" style={{ color: '#16A34A' }} />
-                    <span>Four-tier approval flow separates trade repair from final sign-off</span>
-                  </li>
-                  <li className="lp-matrix-item">
-                    <CheckCircle2 size={15} className="lp-matrix-item__icon" style={{ color: '#16A34A' }} />
-                    <span>Offline IndexedDB cache queues edits until signal returns</span>
-                  </li>
-                  <li className="lp-matrix-item">
-                    <CheckCircle2 size={15} className="lp-matrix-item__icon" style={{ color: '#16A34A' }} />
-                    <span>Every status change, photo, and PDF export is sealed in the audit log</span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </div>
+        <section className="lp-section" id="how-it-works" aria-labelledby="lp-steps-title">
+          <h2 id="lp-steps-title" className="lp-section__title">How it works</h2>
+          <ol className="lp-steps">
+            {STEPS.map((step, i) => (
+              <li key={step.title} className="lp-step">
+                <span className="lp-step__num type-condensed" aria-hidden="true">{i + 1}</span>
+                <h3 className="lp-step__title">{step.title}</h3>
+                <p className="lp-step__body">{step.body}</p>
+                {step.status && <StatusChip kind="punch" status={step.status} />}
+              </li>
+            ))}
+          </ol>
         </section>
 
-        {/* ── Section 5: Outcome-Driven Benefits ──────────────────────── */}
-        <section className="lp-section">
-          <div className="lp-container">
-            <div className="lp-section-head">
-              <h2 className="heading-2" style={{ color: '#18181B' }}>
-                Every capability built for verifiable turnover
-              </h2>
-            </div>
-
-            <div className="lp-spec-sheet">
-              <div className="lp-spec-cell">
-                <div className="lp-spec-cell__head">
-                  <div className="lp-benefit-card__icon">
-                    <MapPin size={18} />
-                  </div>
-                  <h3 className="title-1" style={{ fontWeight: 600 }}>Zero coordinate drift</h3>
-                </div>
-                <p className="lp-spec-cell__body">
-                  Pins anchor to normalized blueprint coordinates rather than screen pixels, staying exact across every zoom level and device.
-                </p>
-              </div>
-
-              <div className="lp-spec-cell">
-                <div className="lp-spec-cell__head">
-                  <div className="lp-benefit-card__icon">
-                    <ShieldCheck size={18} />
-                  </div>
-                  <h3 className="title-1" style={{ fontWeight: 600 }}>Enforced closeout authority</h3>
-                </div>
-                <p className="lp-spec-cell__body">
-                  Trade subcontractors submit repair proof while only general contractors and facility admins hold final sign-off authority.
-                </p>
-              </div>
-
-              <div className="lp-spec-cell">
-                <div className="lp-spec-cell__head">
-                  <div className="lp-benefit-card__icon">
-                    <Zap size={18} />
-                  </div>
-                  <h3 className="title-1" style={{ fontWeight: 600 }}>Live project synchronization</h3>
-                </div>
-                <p className="lp-spec-cell__body">
-                  Shared drawing packages, pin statuses, and inspection photos stay consistent across field tablets and facility offices.
-                </p>
-              </div>
-
-              <div className="lp-spec-cell">
-                <div className="lp-spec-cell__head">
-                  <div className="lp-benefit-card__icon">
-                    <WifiOff size={18} />
-                  </div>
-                  <h3 className="title-1" style={{ fontWeight: 600 }}>Offline core resilience</h3>
-                </div>
-                <p className="lp-spec-cell__body">
-                  IndexedDB caches active sheets locally and queues field edits inside concrete cores until connectivity resumes.
-                </p>
-              </div>
-            </div>
-          </div>
+        <section className="lp-section" id="features" aria-labelledby="lp-features-title">
+          <h2 id="lp-features-title" className="lp-section__title">Built for the site, not the office</h2>
+          <ul className="lp-features">
+            {FEATURES.map(({ Icon, title, body }) => (
+              <li key={title} className="lp-feature">
+                <Icon size={20} aria-hidden="true" className="lp-feature__icon" />
+                <h3 className="lp-feature__title">{title}</h3>
+                <p className="lp-feature__body">{body}</p>
+              </li>
+            ))}
+          </ul>
         </section>
 
-        {/* ── Section 6: How It Works (3 Steps) ──────────────────────── */}
-        <section className="lp-section" id="how-it-works">
-          <div className="lp-container">
-            <div className="lp-section-head">
-              <h2 className="heading-2" style={{ color: '#18181B' }}>
-                From blueprint upload to executive turnover
-              </h2>
-            </div>
-
-            <div className="lp-steps-grid">
-              <div className="lp-step-card">
-                <span className="lp-step-card__num">01</span>
-                <h3 className="title-1" style={{ fontWeight: 600 }}>Upload &amp; classify drawings</h3>
-                <p className="lp-step-card__body">
-                  Import PDF or image floor plans mapped directly to your campus buildings and floor levels.
-                </p>
-              </div>
-
-              <div className="lp-step-card">
-                <span className="lp-step-card__num">02</span>
-                <h3 className="title-1" style={{ fontWeight: 600 }}>Drop coordinate-locked pins</h3>
-                <p className="lp-step-card__body">
-                  Zoom into any room, place a trade-stamped pin, set priority and deadline, and assign the subcontractor.
-                </p>
-              </div>
-
-              <div className="lp-step-card">
-                <span className="lp-step-card__num">03</span>
-                <h3 className="title-1" style={{ fontWeight: 600 }}>Verify &amp; export closeout</h3>
-                <p className="lp-step-card__body">
-                  Review repair photos, seal the audit trail, and export annotated blueprint PDFs or CSV logs.
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ── Section 7: Governance State Machine ────────────────────── */}
-        <section className="lp-section" id="governance">
-          <div className="lp-container">
-            <div className="lp-section-head">
-              <h2 className="heading-2" style={{ color: '#18181B' }}>
-                Rigorous four-tier lifecycle protection
-              </h2>
-              <p className="body-2" style={{ color: '#52525B', marginTop: '10px' }}>
-                Subcontractors cannot close their own punch items. Every transition requires formal field verification.
-              </p>
-            </div>
-
-            <div className="lp-governance-box">
-              <div className="lp-state-flow">
-                <div className="lp-state-step">
-                  <span className="lp-state-step__badge" style={{ color: '#0284C7', backgroundColor: '#E0F2FE' }}>01 · Open</span>
-                  <p className="title-3" style={{ margin: '8px 0 4px', color: '#18181B' }}>Inspector / GC drops pin</p>
-                  <span className="caption-5" style={{ color: '#52525B' }}>Anchored to sheet coordinate</span>
-                </div>
-
-                <div className="lp-state-step">
-                  <span className="lp-state-step__badge" style={{ color: '#B45309', backgroundColor: '#FEF3C7' }}>02 · In Progress</span>
-                  <p className="title-3" style={{ margin: '8px 0 4px', color: '#18181B' }}>Trade initiates repair</p>
-                  <span className="caption-5" style={{ color: '#52525B' }}>Subcontractor uploads proof</span>
-                </div>
-
-                <div className="lp-state-step">
-                  <span className="lp-state-step__badge" style={{ color: '#6D28D9', backgroundColor: '#EDE9FE' }}>03 · GC Review</span>
-                  <p className="title-3" style={{ margin: '8px 0 4px', color: '#18181B' }}>Superintendent verifies fix</p>
-                  <span className="caption-5" style={{ color: '#52525B' }}>Approves or returns item</span>
-                </div>
-
-                <div className="lp-state-step">
-                  <span className="lp-state-step__badge" style={{ color: '#15803D', backgroundColor: '#DCFCE7' }}>04 · Closed</span>
-                  <p className="title-3" style={{ margin: '8px 0 4px', color: '#18181B' }}>Admin seals audit log</p>
-                  <span className="caption-5" style={{ color: '#52525B' }}>Locked for owner handoff</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ── Section 8: FAQ Accordion ───────────────────────────────── */}
-        <section className="lp-section" id="faq">
-          <div className="lp-container">
-            <div className="lp-section-head">
-              <h2 className="heading-2" style={{ color: '#18181B' }}>
-                Answers for superintendents and project administrators
-              </h2>
-            </div>
-
-            <div className="lp-faq-list">
-              {faqs.map((faq, idx) => {
-                const isOpen = openFaq === idx;
-                return (
-                  <div key={idx} className={`lp-faq-item${isOpen ? ' is-open' : ''}`}>
+        <section className="lp-section" id="questions" aria-labelledby="lp-faq-title">
+          <h2 id="lp-faq-title" className="lp-section__title">Questions</h2>
+          <div className="lp-faq">
+            {FAQS.map((faq, idx) => {
+              const isOpen = openFaq === idx;
+              const panelId = `lp-faq-${idx}`;
+              return (
+                <div key={faq.q} className={`lp-faq__item${isOpen ? ' is-open' : ''}`}>
+                  <h3 className="lp-faq__q">
                     <button
                       type="button"
-                      className="lp-faq-trigger"
-                      onClick={() => setOpenFaq(isOpen ? null : idx)}
                       aria-expanded={isOpen}
+                      aria-controls={panelId}
+                      onClick={() => setOpenFaq(isOpen ? null : idx)}
                     >
-                      <span className="title-2">{faq.q}</span>
-                      <ChevronDown
-                        size={18}
-                        style={{
-                          flexShrink: 0,
-                          transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                          transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)'
-                        }}
-                      />
+                      <span>{faq.q}</span>
+                      <ChevronDown size={18} aria-hidden="true" className="lp-faq__chevron" />
                     </button>
-                    {isOpen && (
-                      <div className="lp-faq-content">
-                        <p className="body-3">{faq.a}</p>
-                      </div>
-                    )}
+                  </h3>
+                  <div id={panelId} className="lp-faq__a" hidden={!isOpen}>
+                    <p>{faq.a}</p>
                   </div>
-                );
-              })}
-            </div>
+                </div>
+              );
+            })}
           </div>
         </section>
 
-        {/* ── Section 9: Final CTA ───────────────────────────────────── */}
-        <section className="lp-section">
-          <div className="lp-container">
-            <div className="lp-final-cta">
-              <h2 className="heading-2" style={{ color: '#18181B' }}>
-                Ready to inspect your next jobsite with vector precision?
-              </h2>
-              <p className="body-1" style={{ color: '#52525B', maxWidth: '560px' }}>
-                Explore the interactive overview immediately or sign in with your project credentials.
-              </p>
-              <div className="lp-final-cta__actions">
-                <button
-                  type="button"
-                  onClick={onLaunchWorkspace}
-                  className="btn-primary button-md"
-                >
-                  Launch Field Workspace
-                  <ArrowRight size={18} />
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenLogin}
-                  className="btn-secondary button-md"
-                >
-                  Sign In to Project
-                </button>
-              </div>
-              <p className="caption-1" style={{ color: '#71717A' }}>
-                Instant browser access. Zero installation required.
-              </p>
-            </div>
-          </div>
+        <section className="lp-closing" aria-label="Sign in">
+          <p>Already on a project? Sign in to see your items.</p>
+          <Button variant="secondary" onClick={onOpenLogin}>Sign in</Button>
         </section>
       </main>
 
-      {/* ── Section 10: Semantic Site Footer (B10) ─────────────────── */}
       <footer className="lp-footer">
-        <div className="lp-container">
-          <div className="lp-footer__inner">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span className="lp-nav__logo" style={{ width: '24px', height: '24px' }}>
-                <HardHat size={14} />
-              </span>
-              <span className="title-3" style={{ fontWeight: 700 }}>PunchList Pro</span>
-              <span className="caption-2" style={{ color: '#71717A', marginLeft: '8px' }}>
-                © 2026 Enterprise Construction Field Management
-              </span>
-            </div>
-
-            <ul className="lp-footer__links">
-              <li>
-                <button
-                  onClick={() => onLegalPage('privacy')}
-                  className="lp-footer__link caption-1"
-                  style={{ background: 'none', border: 'none', cursor: 'pointer' }}
-                >
-                  Privacy Policy
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => onLegalPage('terms')}
-                  className="lp-footer__link caption-1"
-                  style={{ background: 'none', border: 'none', cursor: 'pointer' }}
-                >
-                  Terms and Conditions
-                </button>
-              </li>
-              <li>
-                <a
-                  href="https://github.com/SdThakur/CMSC-447-Project"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="lp-footer__link caption-1"
-                >
-                  Repository
-                </a>
-              </li>
-            </ul>
-          </div>
-        </div>
+        <span>© 2026 PunchList Pro</span>
+        <ul className="lp-footer__links">
+          <li><button type="button" onClick={() => onLegalPage('privacy')}>Privacy policy</button></li>
+          <li><button type="button" onClick={() => onLegalPage('terms')}>Terms and conditions</button></li>
+          <li><a href="https://github.com/SdThakur/CMSC-447-Project" target="_blank" rel="noreferrer">Source code</a></li>
+        </ul>
       </footer>
     </div>
   );
