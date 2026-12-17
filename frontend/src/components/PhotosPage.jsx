@@ -37,7 +37,7 @@ function resolveTradeInfo(pin) {
   const disc = (pin?.discipline || '').toString().trim().toLowerCase();
   const mappedCode = DISCIPLINE_TO_TRADE[disc];
   if (mappedCode && TRADES[mappedCode]) return TRADES[mappedCode];
-  if (raw) return { code: raw.slice(0, 2), name: raw, color: '#D97706' };
+  if (raw) return { code: raw.slice(0, 2), name: raw, color: 'var(--amber)' };
   return TRADES.AC || { code: 'AC', name: 'Architectural', color: '#4F46E5' };
 }
 

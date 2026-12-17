@@ -1,0 +1,266 @@
+/* ==========================================================================
+   Sheet pins — redline markup callouts (DESIGN_PLAN.md D2)
+   Constant screen size: 32px head inside a 44px tap target, at any zoom.
+   ========================================================================== */
+
+.pin-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: var(--z-drawing-ui);
+}
+
+.sheet-pin {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The ring is drawn on the head (below), so drop the square app-wide outline */
+.pin-layer .sheet-pin:focus-visible {
+  outline: none;
+}
+
+/* Head: white disc, redline stroke, trade-colour outer ring */
+.sheet-pin__head {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--sheet);
+  border: 2.5px solid var(--redline);
+  box-shadow:
+    0 0 0 3px var(--pin-trade, var(--graphite-45)),
+    0 2px 6px rgba(34, 40, 43, 0.28);
+  color: var(--redline);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  transition: transform 120ms ease-out, box-shadow 120ms ease-out;
+}
+
+.sheet-pin:hover .sheet-pin__head {
+  transform: scale(1.08);
+}
+
+/* Trade code tag, lower right of the head */
+.sheet-pin__trade {
+  position: absolute;
+  right: -4px;
+  bottom: -1px;
+  min-width: 20px;
+  padding: 1px 4px;
+  border-radius: var(--radius-chip);
+  background: var(--pin-trade, var(--graphite-45));
+  color: #FFFFFF;
+  font-size: var(--text-12);
+  font-weight: 650;
+  line-height: 15px;
+  text-align: center;
+  box-shadow: 0 0 0 1.5px var(--sheet);
+  pointer-events: none;
+}
+
+/* Critical and still open: solid redline head */
+.sheet-pin.is-critical .sheet-pin__head {
+  background: var(--redline);
+  color: #FFFFFF;
+}
+
+/* Closed / resolved: hollow grey ring, recedes into the drawing */
+.sheet-pin.is-closed .sheet-pin__head {
+  border-style: dashed;
+  border-color: var(--graphite-45);
+  color: var(--graphite-45);
+  box-shadow: 0 1px 3px rgba(34, 40, 43, 0.18);
+}
+.sheet-pin.is-closed .sheet-pin__trade {
+  background: var(--graphite-45);
+}
+
+/* Selected (and keyboard focus): blueline ring */
+.sheet-pin.is-selected .sheet-pin__head,
+.sheet-pin:focus-visible .sheet-pin__head {
+  transform: scale(1.12);
+  box-shadow:
+    0 0 0 3px var(--pin-trade, var(--graphite-45)),
+    0 0 0 6px var(--sheet),
+    0 0 0 8.5px var(--blueline),
+    0 4px 12px rgba(34, 40, 43, 0.3);
+}
+.sheet-pin.is-selected {
+  z-index: 2;
+}
+
+/* Group of nearby pins: graphite disc with the count */
+.sheet-pin--group .sheet-pin__head {
+  width: 36px;
+  height: 36px;
+  background: var(--graphite);
+  border: 2.5px solid var(--sheet);
+  color: #FFFFFF;
+  box-shadow: 0 0 0 2px var(--redline), 0 2px 8px rgba(34, 40, 43, 0.3);
+}
+.sheet-pin--group.is-critical .sheet-pin__head {
+  background: var(--redline);
+}
+
+/* The one self-playing motion in the viewer: a new pin drops in and its
+   redline circle closes around it. */
+.sheet-pin.is-new .sheet-pin__head {
+  animation: sheet-pin-drop 200ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+.sheet-pin.is-new .sheet-pin__head::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
+  border-radius: 50%;
+  border: 2px solid var(--redline);
+  animation: sheet-pin-ring 360ms ease-out 120ms both;
+  pointer-events: none;
+}
+
+@keyframes sheet-pin-drop {
+  from { transform: translateY(-14px) scale(0.6); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+@keyframes sheet-pin-ring {
+  from { transform: scale(1.6); opacity: 0; }
+  50% { opacity: 1; }
+  to { transform: scale(1); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-pin.is-new .sheet-pin__head {
+    animation: sheet-pin-fade 160ms linear both;
+  }
+  .sheet-pin.is-new .sheet-pin__head::after {
+    display: none;
+  }
+  .sheet-pin__head {
+    transition: none;
+  }
+}
+
+@keyframes sheet-pin-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ==========================================================================
+   Trade key — a chip at the bottom right that opens a short list
+   ========================================================================== */
+.viewer-legend {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: var(--z-drawing-ui);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.viewer-legend__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--graphite-14);
+  border-radius: var(--radius-full);
+  background: var(--sheet);
+  box-shadow: var(--elev-raised);
+  color: var(--graphite);
+  font-size: var(--text-13);
+  font-weight: 600;
+  cursor: pointer;
+}
+.viewer-legend__chip:hover {
+  background: var(--surface-hover);
+}
+
+.viewer-legend__dots {
+  display: inline-flex;
+}
+.viewer-legend__dots span {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid var(--sheet);
+  margin-left: -3px;
+}
+.viewer-legend__dots span:first-child {
+  margin-left: 0;
+}
+
+.viewer-legend__panel {
+  min-width: 220px;
+  max-width: 280px;
+  padding: 8px;
+  border: 1px solid var(--graphite-14);
+  border-radius: var(--radius-panel);
+  background: var(--sheet);
+  box-shadow: var(--elev-overlay);
+}
+
+.viewer-legend__list {
+  list-style: none;
+  display: grid;
+  gap: 2px;
+}
+.viewer-legend__list li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: var(--radius-control);
+  font-size: var(--text-13);
+  color: var(--graphite);
+}
+.viewer-legend__swatch {
+  min-width: 26px;
+  padding: 2px 5px;
+  border-radius: var(--radius-chip);
+  color: #FFFFFF;
+  font-size: var(--text-12);
+  font-weight: 650;
+  text-align: center;
+}
+.viewer-legend__count {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.viewer-legend__empty {
+  padding: 6px 8px;
+  font-size: var(--text-13);
+  color: var(--text-muted);
+}
+
+.hud-coord-chip__xy {
+  color: var(--text-on-dark-muted);
+}
+
+@media (pointer: coarse) {
+  /* No hover cursor on touch screens, so the coordinate readout is noise */
+  .hud-coord-chip {
+    display: none;
+  }
+}

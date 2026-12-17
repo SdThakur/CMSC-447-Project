@@ -1,7 +1,22 @@
 import * as pdfjsLib from 'pdfjs-dist';
+import { getToken, resolveApiUrl } from './api';
 
 // Set PDF.js worker
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version || '4.10.38'}/pdf.worker.min.mjs`;
+
+/**
+ * Build the pdf.js source for a URL. API routes (e.g. /api/sheets/:id/pdf) need the
+ * bearer token; signed file links (/api/files/raw?...) and blob: URLs don't, but an
+ * extra header on them is harmless.
+ */
+async function pdfSource(url) {
+  const resolved = resolveApiUrl(url);
+  if (typeof resolved === 'string' && /^(\/api\/|https?:\/\/[^/]+\/api\/)/.test(resolved) && !resolved.includes('/api/files/raw')) {
+    const token = await getToken();
+    if (token) return { url: resolved, httpHeaders: { Authorization: `Bearer ${token}` } };
+  }
+  return { url: resolved };
+}
 
 /**
  * Render a PDF page directly into a high-res base64 DataURL (image/png) for immediate display
@@ -9,7 +24,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs
 export async function renderPdfToDataUrl(fileOrUrl, pageIndex = 0, scale = 2.0) {
   try {
     const pdfUrl = typeof fileOrUrl === 'string' ? fileOrUrl : URL.createObjectURL(fileOrUrl);
-    const loadingTask = pdfjsLib.getDocument(pdfUrl);
+    const loadingTask = pdfjsLib.getDocument(await pdfSource(pdfUrl));
     const pdf = await loadingTask.promise;
     const pageNum = Math.min(pageIndex + 1, pdf.numPages);
     const page = await pdf.getPage(pageNum);
@@ -48,7 +63,7 @@ export async function renderPdfToCanvas(pdfUrl, pageIndex, canvas, customScale =
   }
 
   try {
-    const loadingTask = pdfjsLib.getDocument(pdfUrl);
+    const loadingTask = pdfjsLib.getDocument(await pdfSource(pdfUrl));
     const pdf = await loadingTask.promise;
     if (activeRenderTokens.get(canvas) !== token) {
       return { success: false, cancelled: true };
@@ -185,7 +200,7 @@ export function drawCadArchitecturalPlan(canvas, sheet, project) {
     ctx.stroke();
 
     ctx.fillStyle = '#18181B';
-    ctx.font = 'bold 11px JetBrains Mono, monospace';
+    ctx.font = '600 11px "Archivo Variable", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(colLabelsX[i], gx, margin + 18);
@@ -210,7 +225,7 @@ export function drawCadArchitecturalPlan(canvas, sheet, project) {
     ctx.stroke();
 
     ctx.fillStyle = '#18181B';
-    ctx.font = 'bold 11px JetBrains Mono, monospace';
+    ctx.font = '600 11px "Archivo Variable", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(colLabelsY[i], margin + 18, gy);
