@@ -291,3 +291,10 @@
   .team-directory-table { min-width: 0; }
   .team-actions { justify-content: flex-start; flex-wrap: wrap; }
 }
+
+.team-confirm-text {
+  margin: 0;
+  font-size: var(--text-15);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}

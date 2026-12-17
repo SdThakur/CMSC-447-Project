@@ -141,3 +141,14 @@ describe('EmptyState', () => {
     expect(screen.getByRole('button', { name: 'Add member' })).toBeInTheDocument();
   });
 });
+
+describe('Avatar placeholders', () => {
+  it('draws initials locally instead of loading generated placeholder images', async () => {
+    const { isPlaceholderAvatar, Avatar: A } = await import('../ui');
+    expect(isPlaceholderAvatar('https://ui-avatars.com/api/?name=A+B')).toBe(true);
+    expect(isPlaceholderAvatar('https://i.pravatar.cc/150')).toBe(true);
+    expect(isPlaceholderAvatar('https://project.supabase.co/storage/v1/me.jpg')).toBe(false);
+    render(<A src="https://ui-avatars.com/api/?name=Ana+Bell" name="Ana Bell" />);
+    expect(screen.getByRole('img', { name: 'Ana Bell' })).toHaveTextContent('AB');
+  });
+});

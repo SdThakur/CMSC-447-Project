@@ -81,6 +81,8 @@ export default function TeamPage({ currentUser, projects = [] }) {
 
   // Rejection Dialog State
   const [rejectionTarget, setRejectionTarget] = useState(null);
+  const [confirmTarget, setConfirmTarget] = useState(null); // { kind: 'suspend' | 'remove', member, teamKey }
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [rejectionReason, setRejectionReason] = useState('');
 
   // Notification Toast State
@@ -325,9 +327,6 @@ export default function TeamPage({ currentUser, projects = [] }) {
   };
 
   const handleSuspendMember = async (member) => {
-    if (!window.confirm(`Are you sure you want to suspend access for ${member.name}? They will be immediately blocked from all protected project resources.`)) {
-      return;
-    }
     try {
       const updated = await api.suspendTeamMember(member.id);
       showToast('info', `${member.name}'s account is now suspended.`);
@@ -374,18 +373,31 @@ export default function TeamPage({ currentUser, projects = [] }) {
     }
   };
 
-  const handleRemoveMember = async (teamKey, memberId) => {
-    if (!window.confirm('Are you sure you want to delete this member account?')) return;
+  const handleRemoveMember = async (teamKey, member) => {
     try {
-      await api.deleteTeamMember(memberId);
-      showToast('info', 'Member account removed.');
+      await api.deleteTeamMember(member.id);
     } catch (err) {
-      console.warn('Could not delete from backend database:', err);
+      // Keep the row: it was not deleted on the server
+      showToast('error', err.message || `Couldn't remove ${member.name}. Try again.`);
+      return;
     }
+    showToast('info', `${member.name} was removed.`);
     setTeamMembers(prev => ({
       ...prev,
-      [teamKey]: prev[teamKey].filter(m => m.id !== memberId)
+      [teamKey]: (prev[teamKey] || []).filter(m => m.id !== member.id)
     }));
+  };
+
+  const handleConfirmAction = async () => {
+    if (!confirmTarget || confirmBusy) return;
+    setConfirmBusy(true);
+    try {
+      if (confirmTarget.kind === 'suspend') await handleSuspendMember(confirmTarget.member);
+      else await handleRemoveMember(confirmTarget.teamKey, confirmTarget.member);
+    } finally {
+      setConfirmBusy(false);
+      setConfirmTarget(null);
+    }
   };
 
   const handleCopyInvite = async (url) => {
@@ -634,7 +646,7 @@ export default function TeamPage({ currentUser, projects = [] }) {
                               <RotateCw size={16} aria-hidden="true" />
                             </IconButton>
                           ) : (
-                            <IconButton tone="danger" label={`Suspend ${member.name}`} onClick={() => handleSuspendMember(member)}>
+                            <IconButton tone="danger" label={`Suspend ${member.name}`} onClick={() => setConfirmTarget({ kind: 'suspend', member })}>
                               <Ban size={16} aria-hidden="true" />
                             </IconButton>
                           )
@@ -650,7 +662,7 @@ export default function TeamPage({ currentUser, projects = [] }) {
                         )}
 
                         {isAdmin && !isSelf && (
-                          <IconButton tone="danger" label={`Remove ${member.name}`} onClick={() => handleRemoveMember(member._teamKey, member.id)}>
+                          <IconButton tone="danger" label={`Remove ${member.name}`} onClick={() => setConfirmTarget({ kind: 'remove', member, teamKey: member._teamKey })}>
                             <Trash2 size={16} aria-hidden="true" />
                           </IconButton>
                         )}
@@ -922,6 +934,28 @@ export default function TeamPage({ currentUser, projects = [] }) {
       </Dialog>
 
       {/* ── Reject request ───────────────────────────────────────────── */}
+      <Dialog
+        open={!!confirmTarget}
+        onClose={() => !confirmBusy && setConfirmTarget(null)}
+        title={confirmTarget?.kind === 'remove' ? `Remove ${confirmTarget?.member?.name}?` : `Suspend ${confirmTarget?.member?.name}?`}
+        width={460}
+        icon={<AlertTriangle size={20} className="team-danger-icon" aria-hidden="true" />}
+        footer={(
+          <>
+            <Button variant="ghost" onClick={() => setConfirmTarget(null)} disabled={confirmBusy} data-autofocus>Cancel</Button>
+            <Button variant="danger" onClick={handleConfirmAction} disabled={confirmBusy}>
+              {confirmTarget?.kind === 'remove' ? 'Remove account' : 'Suspend account'}
+            </Button>
+          </>
+        )}
+      >
+        <p className="team-confirm-text">
+          {confirmTarget?.kind === 'remove'
+            ? 'Their account is deleted and they lose access to every project. This can’t be undone.'
+            : 'They’re signed out and blocked from all projects until you reactivate them. Their pins, photos and comments stay.'}
+        </p>
+      </Dialog>
+
       <Dialog
         open={!!rejectionTarget}
         onClose={() => setRejectionTarget(null)}
