@@ -67,7 +67,7 @@
   padding: 1px 4px;
   border-radius: var(--radius-chip);
   background: var(--pin-trade, var(--graphite-45));
-  color: #FFFFFF;
+  color: var(--on-dark);
   font-size: var(--text-12);
   font-weight: 650;
   line-height: 15px;
@@ -79,7 +79,7 @@
 /* Critical and still open: solid redline head */
 .sheet-pin.is-critical .sheet-pin__head {
   background: var(--redline);
-  color: #FFFFFF;
+  color: var(--on-dark);
 }
 
 /* Closed / resolved: hollow grey ring, recedes into the drawing */
@@ -113,7 +113,7 @@
   height: 36px;
   background: var(--graphite);
   border: 2.5px solid var(--sheet);
-  color: #FFFFFF;
+  color: var(--on-dark);
   box-shadow: 0 0 0 2px var(--redline), 0 2px 8px rgba(34, 40, 43, 0.3);
 }
 .sheet-pin--group.is-critical .sheet-pin__head {
@@ -239,7 +239,7 @@
   min-width: 26px;
   padding: 2px 5px;
   border-radius: var(--radius-chip);
-  color: #FFFFFF;
+  color: var(--on-dark);
   font-size: var(--text-12);
   font-weight: 650;
   text-align: center;

@@ -27,6 +27,8 @@ import {
 } from 'lucide-react';
 import { TRADES } from '../data/mockData';
 import PinLayer from './viewer/PinLayer';
+import { Button, IconButton } from '../ui';
+import './viewer/ViewerChrome.css';
 import { hasCapability } from '../data/rbac';
 import { renderPdfToCanvas } from '../services/pdfRenderer';
 import { computeGridLocation } from '../utils/blueprintCoords';
@@ -553,6 +555,8 @@ export default function BlueprintViewer({
   };
 
   // Calculate trades present on active sheet
+  const openPinCount = currentSheetPins.filter(p => !['resolved', 'closed'].includes(String(p.status || '').toLowerCase())).length;
+
   // Same trade lookup as the pins, so the key always matches what is drawn
   const tradesOnSheetMap = {};
   currentSheetPins.forEach(p => {
@@ -1026,310 +1030,133 @@ export default function BlueprintViewer({
           FLOATING GLASS HUD PANELS
           ------------------------------------------------------------- */}
 
-      {/* 1. TOP-LEFT: Active Floor Context + Quick Actions */}
-      <div
-        className="glass-hud floating-hud"
-        style={{
-          position: 'absolute',
-          top: 16,
-          left: 16,
-          padding: 6,
-          display: 'flex',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 6,
-          zIndex: 25
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '6px 12px',
-            borderRadius: 8,
-            backgroundColor: 'var(--ink)',
-            color: '#FFFFFF',
-            fontWeight: 600,
-            fontSize: 13
-          }}
-        >
-          <Building size={14} color="var(--amber)" aria-hidden="true" />
-          <span>
+      {/* 1. TOP-LEFT: where you are + sheet actions */}
+      <div className="viewer-bar floating-hud" data-no-canvas-zoom>
+        <div className="viewer-bar__place">
+          <Building size={16} aria-hidden="true" />
+          <span className="viewer-bar__name">
             {selectedBuilding?.name || activeSheet.building_name || 'Blueprint'}
             {(selectedFloor || activeSheet.floor_level) ? ` · ${selectedFloor || activeSheet.floor_level}` : ''}
           </span>
-          {currentSheetPins.filter(p => (p.status || '').toLowerCase() !== 'resolved' && (p.status || '').toLowerCase() !== 'closed').length > 0 && (
-            <span style={{
-              fontSize: 11,
-              padding: '1px 7px',
-              borderRadius: 10,
-              backgroundColor: 'var(--amber)',
-              color: '#FFFFFF',
-              fontWeight: 700
-            }}>
-              {currentSheetPins.filter(p => (p.status || '').toLowerCase() !== 'resolved' && (p.status || '').toLowerCase() !== 'closed').length}
-            </span>
+          {openPinCount > 0 && (
+            <span className="viewer-bar__count" aria-label={`${openPinCount} open items`}>{openPinCount}</span>
           )}
         </div>
 
-        {/* Upload Blueprint Sheet Button */}
         {canManageBlueprints && (
-          <button
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Plus size={16} strokeWidth={2.4} aria-hidden="true" />}
             onClick={() => onOpenUploadModal && onOpenUploadModal('new')}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '6px 12px',
-              borderRadius: 8,
-              border: '1px dashed var(--amber)',
-              cursor: 'pointer',
-              backgroundColor: 'rgba(217, 119, 6, 0.08)',
-              color: 'var(--amber)',
-              fontWeight: 700,
-              fontSize: 12,
-              transition: 'all var(--ease-quick)'
-            }}
-            title="Upload New Blueprint Sheet"
+            title="Upload a new blueprint sheet"
           >
-            <Plus size={14} strokeWidth={2.5} />
-            <span>Add Sheet</span>
-          </button>
+            Add sheet
+          </Button>
         )}
 
         {onExportProject && (
-          <button
-            type="button"
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Download size={16} aria-hidden="true" />}
             onClick={onExportProject}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '6px 12px',
-              borderRadius: 8,
-              border: '1px solid var(--border)',
-              cursor: 'pointer',
-              backgroundColor: 'var(--surface)',
-              color: 'var(--ink)',
-              fontWeight: 700,
-              fontSize: 12,
-              transition: 'all var(--ease-quick)'
-            }}
-            title="Export Project Info & Punch List (.pdf / .xlsx)"
+            title="Export the project and punch list as PDF or Excel"
           >
-            <Download size={14} strokeWidth={2.2} />
-            <span>Export</span>
-          </button>
+            Export
+          </Button>
         )}
       </div>
 
-      {/* Top-Center Pin Placement Mode Pill */}
+      {/* Top-center: drop-pin mode */}
       {activeTool === 'dropPin' && (
-        <div
-          className="floating-hud"
-          role="status"
-          style={{
-            position: 'absolute',
-            top: 16,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            padding: '7px 14px',
-            borderRadius: 999,
-            backgroundColor: '#18181B',
-            color: '#FAFAFA',
-            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.22)',
-            fontSize: 12,
-            fontWeight: 600,
-            zIndex: 26,
-            whiteSpace: 'nowrap',
-          }}
-        >
-          <Crosshair size={14} aria-hidden="true" style={{ color: '#F59E0B' }} />
-          <span>Pin Placement: Click to drop · Drag to slide · Scroll to zoom</span>
-          <button
-            type="button"
-            onClick={() => setActiveTool('select')}
-            style={{
-              background: 'rgba(255,255,255,0.14)',
-              border: 'none',
-              color: '#FFFFFF',
-              borderRadius: 999,
-              padding: '3px 10px',
-              fontSize: 11,
-              fontWeight: 700,
-              cursor: 'pointer',
-            }}
-          >
+        <div className="viewer-mode floating-hud" role="status" data-no-canvas-zoom>
+          <Crosshair size={16} aria-hidden="true" />
+          <span>Tap the sheet to drop a pin</span>
+          <button type="button" className="viewer-mode__cancel" onClick={() => setActiveTool('select')}>
             Cancel
           </button>
         </div>
       )}
 
-      {/* 2. TOP-RIGHT: Vertical Toolbar (Drop-pin, Measure, Layers, Zoom in/out %, Fit) */}
-      <div
-        className="glass-hud floating-hud"
-        style={{
-          position: 'absolute',
-          top: 16,
-          right: 16,
-          padding: 6,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 6,
-          zIndex: 25
-        }}
-      >
-        {/* Upload Blueprint / Revision */}
+      {/* 2. TOP-RIGHT: tools */}
+      <div className="viewer-tools floating-hud" role="toolbar" aria-label="Sheet tools" aria-orientation="vertical" data-no-canvas-zoom>
         {canManageBlueprints && (
-          <button
-            onClick={() => onOpenUploadModal('new')}
-            className="btn-icon"
-            title="Upload New Blueprint or Revision"
-            aria-label="Upload blueprint"
-            style={{ borderRadius: 8 }}
-          >
-            <Upload size={19} />
-          </button>
+          <IconButton size="lg" label="Upload a blueprint or revision" onClick={() => onOpenUploadModal('new')}>
+            <Upload size={20} aria-hidden="true" />
+          </IconButton>
         )}
 
-        {/* Drop Pin Mode */}
         {hasCapability(currentUser?.role, 'dropPins') && onCreatePinAtCoords && (
-          <button
-            onClick={() => setActiveTool(activeTool === 'dropPin' ? 'select' : 'dropPin')}
-            className="btn-icon"
-            title="Drop New Punch Pin (click sheet to place)"
-            aria-label="Drop pin"
+          <IconButton
+            size="lg"
+            className="viewer-tools__toggle"
+            label="Drop pin"
             aria-pressed={activeTool === 'dropPin'}
-            style={{
-              backgroundColor: activeTool === 'dropPin' ? 'var(--amber)' : 'transparent',
-              color: activeTool === 'dropPin' ? '#FFFFFF' : 'var(--ink)',
-              borderRadius: 8
-            }}
+            onClick={() => setActiveTool(activeTool === 'dropPin' ? 'select' : 'dropPin')}
           >
-            <MapPin size={19} />
-          </button>
+            <MapPin size={20} aria-hidden="true" />
+          </IconButton>
         )}
 
-        {/* Measure Tool */}
-        <button
+        <IconButton
+          size="lg"
+          className="viewer-tools__toggle"
+          label="Measure distance"
+          aria-pressed={activeTool === 'measure'}
           onClick={() => {
             setActiveTool(activeTool === 'measure' ? 'select' : 'measure');
             setMeasurePoints([]);
           }}
-          className="btn-icon"
-          title="Measure Distance on Sheet"
-          aria-label="Measure distance"
-          aria-pressed={activeTool === 'measure'}
-          style={{
-            backgroundColor: activeTool === 'measure' ? 'var(--amber)' : 'transparent',
-            color: activeTool === 'measure' ? '#FFFFFF' : 'var(--ink)',
-            borderRadius: 8
-          }}
         >
-          <Ruler size={19} />
-        </button>
+          <Ruler size={20} aria-hidden="true" />
+        </IconButton>
 
-        {/* Layers Toggle */}
-        <div style={{ position: 'relative' }}>
-          <button
-            onClick={() => setShowLayersMenu(!showLayersMenu)}
-            aria-label="Layers"
+        <div className="viewer-tools__layers">
+          <IconButton
+            size="lg"
+            className="viewer-tools__toggle"
+            label="Layers"
             aria-expanded={showLayersMenu}
-            className="btn-icon"
-            title="Toggle Blueprint Layers"
-            style={{
-              backgroundColor: showLayersMenu ? 'var(--surface-hover)' : 'transparent',
-              color: 'var(--ink)',
-              borderRadius: 8
-            }}
+            aria-pressed={showLayersMenu}
+            onClick={() => setShowLayersMenu(!showLayersMenu)}
           >
-            <LayersIcon size={19} />
-          </button>
+            <LayersIcon size={20} aria-hidden="true" />
+          </IconButton>
 
           {showLayersMenu && (
-            <div
-              className="glass-hud"
-              style={{
-                position: 'absolute',
-                right: '110%',
-                top: 0,
-                width: 190,
-                padding: 10,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 8,
-                zIndex: 40
-              }}
-            >
-              <div className="eyebrow" style={{ color: 'var(--timber)', padding: '2px 4px' }}>
-                Sheet Layers
-              </div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
+            <fieldset className="viewer-layers">
+              <legend>Show on sheet</legend>
+              <label>
                 <input type="checkbox" checked={layers.pins} onChange={(e) => setLayers({ ...layers, pins: e.target.checked })} />
-                <span>Punch Pins</span>
+                <span>Punch pins</span>
               </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
+              <label>
                 <input type="checkbox" checked={layers.grid} onChange={(e) => setLayers({ ...layers, grid: e.target.checked })} />
-                <span>Column Gridlines</span>
+                <span>Column gridlines</span>
               </label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
+              <label>
                 <input type="checkbox" checked={layers.rooms} onChange={(e) => setLayers({ ...layers, rooms: e.target.checked })} />
-                <span>Room Names</span>
+                <span>Room names</span>
               </label>
-            </div>
+            </fieldset>
           )}
         </div>
 
-        <div style={{ height: 1, backgroundColor: 'var(--border)', margin: '2px 4px' }} />
+        <hr className="viewer-tools__rule" />
 
-        {/* Zoom In */}
-        <button
-          onClick={() => zoomAtClientPoint(1.25)}
-          className="btn-icon"
-          title="Zoom In (+)"
-          aria-label="Zoom in"
-          style={{ borderRadius: 8 }}
-        >
-          <ZoomIn size={19} />
-        </button>
-
-        {/* Live Zoom % Readout */}
-        <div style={{
-          textAlign: 'center',
-          fontSize: 10,
-          fontFamily: 'var(--font-mono)',
-          fontWeight: 700,
-          color: 'var(--text-muted)',
-          padding: '2px 0'
-        }}>
+        <IconButton size="lg" label="Zoom in" title="Zoom in (+)" onClick={() => zoomAtClientPoint(1.25)}>
+          <ZoomIn size={20} aria-hidden="true" />
+        </IconButton>
+        <output className="viewer-tools__zoom" aria-live="polite" aria-label={`Zoom ${Math.round(zoom * 100)} percent`}>
           {Math.round(zoom * 100)}%
-        </div>
-
-        {/* Zoom Out */}
-        <button
-          onClick={() => zoomAtClientPoint(0.8)}
-          className="btn-icon"
-          title="Zoom Out (-)"
-          aria-label="Zoom out"
-          style={{ borderRadius: 8 }}
-        >
-          <ZoomOut size={19} />
-        </button>
-
-        {/* Fit to Sheet Reset */}
-        <button
-          onClick={handleFitToSheet}
-          className="btn-icon"
-          title="Fit Drawing to Screen"
-          aria-label="Fit sheet to screen"
-          style={{ borderRadius: 8 }}
-        >
-          <Maximize2 size={19} />
-        </button>
+        </output>
+        <IconButton size="lg" label="Zoom out" title="Zoom out (−)" onClick={() => zoomAtClientPoint(0.8)}>
+          <ZoomOut size={20} aria-hidden="true" />
+        </IconButton>
+        <IconButton size="lg" label="Fit sheet to screen" title="Fit sheet to screen (0)" onClick={handleFitToSheet}>
+          <Maximize2 size={20} aria-hidden="true" />
+        </IconButton>
       </div>
 
       {/* 3. BOTTOM-RIGHT: Trade key, collapsed to a chip until opened */}
