@@ -293,11 +293,6 @@ def _capabilities_to_backend_perms(role: str, row: dict) -> set[str]:
     return perms
 
 
-# Default backend capability map kept exported for compatibility & inspection
-ROLE_PERMISSIONS = {
-    row["role"]: _capabilities_to_backend_perms(row["role"], row)
-    for row in DEFAULT_CAPABILITY_MATRIX
-}
 
 # Cache keyed by active DB connection string so temp test DBs never share stale overrides
 _RBAC_CACHE: dict[str, list[dict]] = {}
@@ -433,16 +428,6 @@ def get_effective_backend_permissions(role: Optional[str]) -> set[str]:
     return _capabilities_to_backend_perms(role_key, row)
 
 
-def has_capability(user: Optional[dict], capability: str) -> bool:
-    """Return whether a user's system role holds the named UI/RBAC capability key."""
-    role_key = str((user or {}).get("role") or "").strip().lower()
-    if not role_key:
-        return False
-    matrix = get_effective_role_permissions()
-    row = next((r for r in matrix if r["role"] == role_key), None)
-    return bool(row and row.get(capability))
-
-
 def has_permission(user: Optional[dict], permission: str) -> bool:
     """Return whether a user's effective role matrix grants the requested backend capability."""
     role_key = str((user or {}).get("role") or "").strip().lower()
@@ -456,6 +441,8 @@ def has_permission(user: Optional[dict], permission: str) -> bool:
 def can_user_access_project(user: dict, project_id: str) -> bool:
     if not user:
         return False
+    if user.get("is_demo"):
+        return bool(settings.DEMO_PROJECT_ID) and str(project_id) == settings.DEMO_PROJECT_ID
     # Facility Administrator: System-wide unrestricted
     # Owner / Client Rep: Executive visibility across all projects
     if user.get("role") in ("admin", "owner"):

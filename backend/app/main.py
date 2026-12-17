@@ -4,7 +4,7 @@ main.py — FastAPI application factory.
 Mounts:
   - FastAPI REST API (all /api/* routes)
   - python-socketio ASGI sub-app (same port, /socket.io/ path)
-  - Static file serving for /uploads/* and frontend dist/
+  - Signed file links (/api/files/raw) and frontend dist/
 """
 import os
 import sys
@@ -14,12 +14,13 @@ import socketio
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from .config import settings
 from .database import init_db
 from .sio import sio
 from .middleware.rate_limiter import RateLimitMiddleware
+from .services.file_signing import sign_urls_in_json
 
 # ---------------------------------------------------------------------------
 # FastAPI app
@@ -58,21 +59,29 @@ async def security_headers(request: Request, call_next):
         response.headers.setdefault(
             "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
         )
-    if request.url.path.startswith("/uploads/"):
-        response.headers.setdefault("Cache-Control", "public, max-age=86400")
     return response
+
+
+# Signed file links — rewrite stored file URLs in API JSON into short-lived signed links
+@app.middleware("http")
+async def sign_file_links(request: Request, call_next):
+    response = await call_next(request)
+    if not request.url.path.startswith("/api/") or request.url.path.startswith("/api/files/"):
+        return response
+    if not (response.headers.get("content-type") or "").startswith("application/json"):
+        return response
+    body = b"".join([chunk async for chunk in response.body_iterator])
+    signed = sign_urls_in_json(body)
+    headers = {k: v for k, v in response.headers.items() if k.lower() != "content-length"}
+    return Response(content=signed, status_code=response.status_code, headers=headers,
+                    media_type=response.media_type, background=response.background)
 
 # ---------------------------------------------------------------------------
 # Static files
 # ---------------------------------------------------------------------------
 
-try:
-    UPLOADS_DIR = Path(__file__).parent.parent / "uploads"
-    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
-except Exception:
-    UPLOADS_DIR = Path("/tmp/uploads")
-    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=str(UPLOADS_DIR)), name="uploads")
+# Uploaded files are NOT mounted publicly; they are served through signed links
+# by routers/files.py.
 
 # Serve frontend production build if available
 FRONTEND_DIST = Path(__file__).parent.parent.parent / "frontend" / "dist"
@@ -83,7 +92,7 @@ if (FRONTEND_DIST / "assets").is_dir():
 # Register routers
 # ---------------------------------------------------------------------------
 
-from .routers import auth, users, companies, projects, sheets, pins, markups, reports, sync, tasks, documents, audit_logs, team, rbac
+from .routers import auth, users, companies, projects, sheets, pins, markups, reports, sync, tasks, documents, audit_logs, team, rbac, files
 
 app.include_router(auth.router)
 app.include_router(users.router)
@@ -99,12 +108,13 @@ app.include_router(documents.router)
 app.include_router(audit_logs.router)
 app.include_router(team.router)
 app.include_router(rbac.router)
+app.include_router(files.router)
 
 # ---------------------------------------------------------------------------
 # SPA catch-all (serve frontend index.html for non-API routes)
 # ---------------------------------------------------------------------------
 
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse
 
 @app.get("/health")
 @app.get("/api/health")

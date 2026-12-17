@@ -8,7 +8,7 @@ import pytest
 from fastapi import HTTPException, UploadFile
 from starlette.datastructures import Headers
 
-from app.database import execute_one, execute_write
+from app.database import execute_write
 from app.routers.pins import (
     MAX_PHOTO_BYTES,
     add_comment,

@@ -1,4 +1,4 @@
-from app.permissions import has_permission, validate_status_transition, can_user_access_pin
+from app.permissions import has_permission, validate_status_transition
 
 def test_admin_has_all_permissions():
     admin = {"role": "admin"}

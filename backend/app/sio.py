@@ -33,8 +33,20 @@ class SafeJSON:
         return json.loads(*args, **kwargs)
 
 
+class _SigningAsyncServer(socketio.AsyncServer):
+    """Broadcasts go through the same file-link signing as REST responses."""
+
+    async def emit(self, event, data=None, *args, **kwargs):
+        from .services.file_signing import sign_urls_in_obj
+
+        return await super().emit(event, sign_urls_in_obj(data) if data is not None else data, *args, **kwargs)
+
+
+STAFF_ROOM = "staff"  # admins and owners: system-wide live feeds such as audit:log
+
+
 # Use the AsyncServer so we can emit from async route handlers
-sio = socketio.AsyncServer(
+sio = _SigningAsyncServer(
     async_mode="asgi",
     cors_allowed_origins="*",
     logger=False,
@@ -45,7 +57,18 @@ sio = socketio.AsyncServer(
 
 @sio.event
 async def connect(sid, environ, auth=None):
-    pass  # connections are unauthenticated at the socket level (JWT is in REST)
+    """Require the same bearer token as the REST API; reject the connection otherwise."""
+    from fastapi import HTTPException
+    from .auth import authenticate_token
+
+    token = auth.get("token") if isinstance(auth, dict) else None
+    try:
+        user = authenticate_token(token)
+    except HTTPException:
+        raise socketio.exceptions.ConnectionRefusedError("unauthorized")
+    await sio.save_session(sid, {"user": user})
+    if user.get("role") in ("admin", "owner") and not user.get("is_demo"):
+        await sio.enter_room(sid, STAFF_ROOM)
 
 
 @sio.event
@@ -53,10 +76,23 @@ async def disconnect(sid):
     pass
 
 
+async def _join(sid, project_id):
+    from .permissions import can_user_access_project
+
+    try:
+        session = await sio.get_session(sid)
+    except KeyError:
+        return
+    user = (session or {}).get("user")
+    if not user or not project_id or not can_user_access_project(user, str(project_id)):
+        return
+    await sio.enter_room(sid, f"project:{project_id}")
+
+
 @sio.event
 async def join_project(sid, project_id):
     """Client sends 'join:project' to subscribe to project-scoped broadcasts."""
-    await sio.enter_room(sid, f"project:{project_id}")
+    await _join(sid, project_id)
 
 
 @sio.event
@@ -64,15 +100,11 @@ async def leave_project(sid, project_id):
     await sio.leave_room(sid, f"project:{project_id}")
 
 
-# Map Node.js camelCase event names to their snake_case Python equivalents
-# The frontend uses these exact event strings:
-#   join:project / leave:project → handled via 'join_project' / 'leave_project' above
-#   BUT socket.io-client sends event names with colons — we need to register
-#   both the snake_case AND the colon variant.
+# socket.io-client sends event names with colons, so register those variants too.
 
 @sio.on("join:project")
 async def _join_project(sid, data):
-    await sio.enter_room(sid, f"project:{data}")
+    await _join(sid, data)
 
 
 @sio.on("leave:project")
