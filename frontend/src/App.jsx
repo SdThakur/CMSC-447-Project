@@ -140,6 +140,7 @@ export default function App() {
     return false;
   });
   const [publicView, setPublicView] = useState(() => parseLocationRoute().publicView);
+  const [loginNotice, setLoginNotice] = useState('');
   const [onboardingToken, setOnboardingToken] = useState(() => {
     try {
       if (typeof window === 'undefined') return null;
@@ -1469,7 +1470,8 @@ export default function App() {
           <LoginPage
             onLogin={(userInfo) => { _handleLoginUser(userInfo); }}
             onLegalPage={(page) => setLegalPage(page)}
-            onBackToLanding={() => setPublicView('landing')}
+            notice={loginNotice}
+            onBackToLanding={() => { setLoginNotice(''); setPublicView('landing'); }}
           />
         </Suspense>
       );
@@ -1482,11 +1484,11 @@ export default function App() {
               await api.startDemoSession();
               _handleLoginUser(DEMO_USER);
             } catch (_) {
-              window.alert('The live demo is not available right now. Please sign in with your account.');
+              setLoginNotice('The demo isn’t available right now. Sign in with your account instead.');
               setPublicView('login');
             }
           }}
-          onOpenLogin={() => setPublicView('login')}
+          onOpenLogin={() => { setLoginNotice(''); setPublicView('login'); }}
           onLegalPage={(page) => setLegalPage(page)}
         />
       </Suspense>

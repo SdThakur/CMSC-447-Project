@@ -261,6 +261,15 @@ def test_audit_logs_hidden_from_users_without_access(client, sub_headers):
 
 def test_demo_session_disabled_by_default(client):
     assert client.post("/api/auth/demo-session").status_code == 404
+    assert client.get("/api/auth/demo-status").json() == {"enabled": False}
+
+
+def test_demo_status_reports_enabled(client, monkeypatch):
+    monkeypatch.setattr(settings, "DEMO_MODE_ENABLED", True)
+    monkeypatch.setattr(settings, "DEMO_PROJECT_ID", PROJECT_ID)
+    res = client.get("/api/auth/demo-status")
+    assert res.status_code == 200
+    assert res.json() == {"enabled": True}
 
 
 def test_demo_session_is_read_only_and_scoped(client, monkeypatch):

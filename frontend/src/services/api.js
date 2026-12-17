@@ -244,6 +244,18 @@ export const api = {
     return await res.json();
   },
 
+  /** Whether the server offers the read-only demo. Any failure means "no". */
+  async getDemoStatus() {
+    try {
+      const res = await fetch(`${BASE_URL}/auth/demo-status`);
+      if (!res.ok) return false;
+      const data = await res.json();
+      return Boolean(data?.enabled);
+    } catch {
+      return false;
+    }
+  },
+
   /** Start a read-only demo session (the server must have DEMO_MODE_ENABLED). */
   async startDemoSession() {
     const res = await fetch(`${BASE_URL}/auth/demo-session`, { method: 'POST' });

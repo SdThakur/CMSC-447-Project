@@ -1,86 +1,63 @@
 import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import LandingPage from '../components/LandingPage';
+import { api } from '../services/api';
 
-describe('LandingPage Component', () => {
-  it('renders hero headline, subheadline, and primary CTA', () => {
-    const handleLaunch = vi.fn();
-    const handleOpenLogin = vi.fn();
-    const handleLegalPage = vi.fn();
+vi.mock('../services/api', () => ({
+  api: { getDemoStatus: vi.fn() },
+}));
 
-    render(
-      <LandingPage
-        onLaunchWorkspace={handleLaunch}
-        onOpenLogin={handleOpenLogin}
-        onLegalPage={handleLegalPage}
-      />
-    );
+const renderLanding = (props = {}) => render(
+  <LandingPage onLaunchWorkspace={vi.fn()} onOpenLogin={vi.fn()} onLegalPage={vi.fn()} {...props} />
+);
 
-    // Verify main headline
-    expect(
-      screen.getByText(/Defect tracking anchored to architectural drawings/i)
-    ).toBeInTheDocument();
-
-    // Verify CTA buttons
-    const launchButtons = screen.getAllByRole('button', { name: /Launch Field Workspace/i });
-    expect(launchButtons.length).toBeGreaterThanOrEqual(1);
-
-    // Verify Sign In action
-    const signInButtons = screen.getAllByRole('button', { name: /Sign In/i });
-    expect(signInButtons.length).toBeGreaterThanOrEqual(1);
+describe('LandingPage', () => {
+  beforeEach(() => {
+    api.getDemoStatus.mockResolvedValue(false);
   });
 
-  it('triggers onLaunchWorkspace when Launch button is clicked', () => {
-    const handleLaunch = vi.fn();
-
-    render(
-      <LandingPage
-        onLaunchWorkspace={handleLaunch}
-        onOpenLogin={vi.fn()}
-        onLegalPage={vi.fn()}
-      />
-    );
-
-    const launchButton = screen.getAllByRole('button', { name: /Launch Field Workspace/i })[0];
-    fireEvent.click(launchButton);
-    expect(handleLaunch).toHaveBeenCalledTimes(1);
+  it('leads with the headline and a single Sign in action', async () => {
+    const onOpenLogin = vi.fn();
+    renderLanding({ onOpenLogin });
+    expect(screen.getByRole('heading', { level: 1, name: /Mark defects on the drawing/i })).toBeInTheDocument();
+    const signIn = screen.getAllByRole('button', { name: /^Sign in$/i });
+    expect(signIn.length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(signIn[0]);
+    expect(onOpenLogin).toHaveBeenCalledTimes(1);
+    expect(document.querySelectorAll('.ui-btn--primary')).toHaveLength(1);
+    await waitFor(() => expect(api.getDemoStatus).toHaveBeenCalled());
   });
 
-  it('triggers onOpenLogin when Sign In button is clicked', () => {
-    const handleOpenLogin = vi.fn();
-
-    render(
-      <LandingPage
-        onLaunchWorkspace={vi.fn()}
-        onOpenLogin={handleOpenLogin}
-        onLegalPage={vi.fn()}
-      />
-    );
-
-    const signInButton = screen.getAllByRole('button', { name: /Sign In/i })[0];
-    fireEvent.click(signInButton);
-    expect(handleOpenLogin).toHaveBeenCalledTimes(1);
+  it('hides Try the demo unless the server has demo mode on', async () => {
+    renderLanding();
+    await waitFor(() => expect(api.getDemoStatus).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: /Try the demo/i })).not.toBeInTheDocument();
   });
 
-  it('renders FAQ section and toggles accordion items', () => {
-    render(
-      <LandingPage
-        onLaunchWorkspace={vi.fn()}
-        onOpenLogin={vi.fn()}
-        onLegalPage={vi.fn()}
-      />
-    );
+  it('shows Try the demo when demo mode is on', async () => {
+    api.getDemoStatus.mockResolvedValue(true);
+    const onLaunchWorkspace = vi.fn();
+    renderLanding({ onLaunchWorkspace });
+    const demo = await screen.findByRole('button', { name: /Try the demo/i });
+    fireEvent.click(demo);
+    expect(onLaunchWorkspace).toHaveBeenCalledTimes(1);
+  });
 
-    const firstFaqTrigger = screen.getByText(/How does PunchList Pro handle offline work/i);
-    expect(firstFaqTrigger).toBeInTheDocument();
+  it('selecting a pin on the sheet shows that item', () => {
+    renderLanding();
+    const pin = screen.getByRole('button', { name: /Item 109/i });
+    fireEvent.click(pin);
+    expect(pin).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Fire door closer rubs the frame')).toBeInTheDocument();
+  });
 
-    // Click to open another FAQ
-    const secondFaq = screen.getByText(/What prevents subcontractors from prematurely closing/i);
-    fireEvent.click(secondFaq);
-    expect(
-      screen.getByText(/The platform enforces strict role based state transitions/i)
-    ).toBeInTheDocument();
+  it('keeps the four numbered steps and toggles questions', () => {
+    renderLanding();
+    expect(screen.getAllByRole('listitem').filter((li) => li.classList.contains('lp-step'))).toHaveLength(4);
+    const q = screen.getByRole('button', { name: /Can a subcontractor close their own item/i });
+    fireEvent.click(q);
+    expect(q).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/A general contractor or admin approves it/i)).toBeVisible();
   });
 });
-
