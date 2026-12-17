@@ -139,6 +139,24 @@ def test_signed_link_serves_local_file_and_rejects_tampering(client):
         (get_writable_uploads_dir() / name).unlink(missing_ok=True)
 
 
+def test_storage_redirect_outlives_its_browser_cache(client, monkeypatch):
+    """A cached 302 must never point at a Supabase link that has already expired."""
+    from app.routers import files as files_router
+
+    seen = {}
+
+    def fake_supabase_link(path, expires_in=60):
+        seen["ttl"] = expires_in
+        return "https://storage.example.test/signed/obj"
+
+    monkeypatch.setattr(files_router, "supabase_signed_download_url", fake_supabase_link)
+    link = file_signing.signed_link("sb:avatars/someone.jpg")
+    res = client.get(link, follow_redirects=False)
+    assert res.status_code == 302
+    max_age = int(res.headers["cache-control"].split("max-age=")[1].split(",")[0])
+    assert seen["ttl"] > max_age
+
+
 def test_signed_link_expires():
     link = file_signing.signed_link("local:x.txt", now=time.time() - 10 * 24 * 3600)
     from urllib.parse import parse_qs, urlsplit

@@ -9,27 +9,24 @@ import {
   UserPlus,
   Mail,
   Phone,
-  Search,
   CheckCircle2,
   Trash2,
   X,
   Building2,
-  Briefcase,
-  Layers,
   Plus,
   Check,
   Ban,
   RotateCw,
   Copy,
-  Clock,
   AlertTriangle,
-  Info,
-  CheckCircle,
-  ExternalLink
 } from 'lucide-react';
 import { TRADES } from '../data/mockData';
 import { CANONICAL_ROLES, ROLE_LABELS, ROLE_TO_CATEGORY, hasCapability } from '../data/rbac';
 import { api } from '../services/api';
+import {
+  Avatar, Button, Chip, Dialog, EmptyState, Field, FilterBar, IconButton, Input, Notice, SearchInput,
+  Select, Spinner, StatusChip, Textarea, Toast, TradeBadge, ACCOUNT_STATUS,
+} from '../ui';
 import './TeamPage.css';
 
 // CANONICAL_ROLES, ROLE_LABELS, and ROLE_TO_CATEGORY are imported from '../data/rbac'
@@ -402,1218 +399,559 @@ export default function TeamPage({ currentUser, projects = [] }) {
     }
   };
 
-  const getPresenceDot = (presence) => {
-    if (presence === 'on_site') return { color: '#16A34A', text: 'On site' };
-    if (presence === 'away') return { color: 'var(--amber)', text: 'Away' };
-    return { color: '#71717A', text: 'Offline' };
+  const PRESENCE = {
+    on_site: { tone: 'is-on-site', text: 'On site' },
+    away: { tone: 'is-away', text: 'Away' },
   };
-
-  // Render Account Status Pill
-  const renderStatusBadge = (status) => {
-    const s = status || 'active';
-    switch (s) {
-      case 'pending_approval':
-        return (
-          <span className="status-pill status-pill--warning">
-            <Clock size={11} aria-hidden="true" /> Pending Approval
-          </span>
-        );
-      case 'pending_invitation':
-        return (
-          <span className="status-pill status-pill--info">
-            <Mail size={11} aria-hidden="true" /> Invite Sent
-          </span>
-        );
-      case 'suspended':
-        return (
-          <span className="status-pill status-pill--danger">
-            <Ban size={11} aria-hidden="true" /> Suspended
-          </span>
-        );
-      case 'rejected':
-        return (
-          <span className="status-pill status-pill--muted">
-            <X size={11} aria-hidden="true" /> Rejected
-          </span>
-        );
-      case 'active':
-      default:
-        return (
-          <span className="status-pill status-pill--active">
-            <CheckCircle2 size={11} aria-hidden="true" /> Active
-          </span>
-        );
-    }
-  };
+  const getPresence = (presence) => PRESENCE[presence] || { tone: 'is-offline', text: 'Offline' };
 
   // Count pending approvals across all categories
   const pendingApprovalCount = Object.values(teamMembers)
     .flat()
     .filter(m => (m.status || 'active') === 'pending_approval').length;
 
+  const totalCount = TEAMS.reduce((acc, t) => acc + (teamMembers[t.key]?.length || 0), 0);
+  const roleTabs = [
+    { key: 'all', id: 'team-container-all', label: 'All roles', count: totalCount },
+    ...TEAMS.map((team) => ({
+      key: team.key,
+      id: `team-container-${team.key}`,
+      label: team.title,
+      dot: team.color,
+      count: (teamMembers[team.key] || []).length,
+    })),
+  ];
+  const statusPills = [
+    { key: 'all', label: 'All statuses' },
+    { key: 'pending_approval', label: 'Pending approval', count: pendingApprovalCount, alert: pendingApprovalCount > 0 },
+    { key: 'pending_invitation', label: 'Invite sent' },
+    { key: 'active', label: 'Active' },
+    { key: 'suspended', label: 'Suspended' },
+  ];
+
+  const visibleTeams = roleFilter === 'all' ? TEAMS : TEAMS.filter(t => t.key === roleFilter);
+  const combinedMembers = visibleTeams.flatMap(t =>
+    (teamMembers[t.key] || []).map(m => ({ ...m, _teamKey: t.key, _teamMeta: t }))
+  );
+  const filteredMembers = combinedMembers.filter(m => {
+    const currentStatus = m.status || 'active';
+    if (statusFilter !== 'all' && currentStatus !== statusFilter) return false;
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase().trim();
+    return (
+      (m.name || '').toLowerCase().includes(q) ||
+      (m.email || '').toLowerCase().includes(q) ||
+      (m.role || '').toLowerCase().includes(q) ||
+      (ROLE_LABELS[m.role] || '').toLowerCase().includes(q) ||
+      (m.company || m.organization || '').toLowerCase().includes(q)
+    );
+  });
+  const showTradeCol = roleFilter === 'all' || roleFilter === 'sub_contractor';
+  const activeRoleMeta = TEAMS.find(t => t.key === roleFilter);
+  const canAddCurrent = isAdmin || (isGC && (roleFilter === 'all' || roleFilter === 'sub_contractor'));
+  const columnCount = showTradeCol ? 7 : 6;
+  const provisionRole = roleFilter !== 'all' ? roleFilter : (isAdmin ? 'admin' : 'sub_contractor');
+
+  const emptyTitle = searchQuery
+    ? `No one matches "${searchQuery}"`
+    : statusFilter !== 'all'
+    ? `No one with the status "${ACCOUNT_STATUS[statusFilter]?.label.toLowerCase() || statusFilter}"`
+    : activeRoleMeta
+    ? `No ${activeRoleMeta.title} accounts yet`
+    : 'No team members yet';
+
+  const activeRoleObj = CANONICAL_ROLES.find(r => r.key === form.role);
+  const openProjects = projects.filter(isOpenProject);
+
   return (
     <div className="page-container team-page">
-      {/* Toast Notification */}
-      {toast && (
-        <div style={{
-          position: 'fixed',
-          top: 24,
-          right: 32,
-          zIndex: 10000,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 10,
-          padding: '12px 18px',
-          borderRadius: 8,
-          backgroundColor: toast.type === 'error' ? '#991B1B' : toast.type === 'info' ? '#1F2937' : '#065F46',
-          color: '#FFFFFF',
-          fontSize: 13,
-          fontWeight: 600,
-          boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
-          animation: 'fadeIn 0.2s ease-out'
-        }}>
-          {toast.type === 'error' ? <AlertTriangle size={16} /> : toast.type === 'info' ? <Info size={16} /> : <CheckCircle size={16} />}
-          <span>{toast.message}</span>
-        </div>
-      )}
+      {toast && <Toast type={toast.type}>{toast.message}</Toast>}
 
-      {/* ── Top Header & Global Search ───────────────────────────────── */}
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'flex-start',
-        flexWrap: 'wrap',
-        gap: 16
-      }}>
-        <div>
-          <h1 style={{ fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--ink)', margin: 0 }}>
-            Team Administration &amp; Onboarding
-          </h1>
-          <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4, marginBottom: 0 }}>
-            Manage authorized project personnel across all 6 RBAC roles, approve sponsorship requests, and issue onboarding credentials.
+      {/* ── Header ───────────────────────────────────────────────────── */}
+      <header className="team-header">
+        <div className="team-header__text">
+          <h1 className="team-header__title">Team</h1>
+          <p className="team-header__lede">
+            Add people, approve contractor requests, and send sign-up invites.
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <div style={{ position: 'relative', width: 240 }}>
-            <Search size={15} color="var(--text-muted)" style={{ position: 'absolute', left: 12, top: 11, pointerEvents: 'none' }} />
-            <input
-              id="team-directory-search"
-              name="teamSearch"
-              type="text"
-              placeholder="Search name, email, or company…"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="input-field"
-              style={{ paddingLeft: 36, height: 38, fontSize: 13 }}
-              aria-label="Search team directory"
-            />
-          </div>
+        <div className="team-header__actions">
+          <SearchInput
+            id="team-directory-search"
+            name="teamSearch"
+            className="team-search"
+            placeholder="Search name, email or company"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            aria-label="Search team directory"
+          />
 
           {(isAdmin || isGC) && (
-            <button
-              type="button"
+            <Button
+              variant="dark"
               className="team-provision-btn"
-              onClick={() => handleOpenAddModal(roleFilter !== 'all' ? roleFilter : (isAdmin ? 'admin' : 'sub_contractor'))}
-              style={{
-                height: 38,
-                padding: '0 16px',
-                borderRadius: 8,
-                border: 'none',
-                backgroundColor: 'var(--ink)',
-                color: '#FFFFFF',
-                fontSize: 13,
-                fontWeight: 600,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 7,
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                boxShadow: '0 1px 2px rgba(24, 24, 27, 0.12)'
-              }}
+              icon={<Plus size={16} strokeWidth={2.4} aria-hidden="true" />}
+              onClick={() => handleOpenAddModal(provisionRole)}
             >
-              <Plus size={15} strokeWidth={2.4} />
-              <span>
-                {roleFilter !== 'all'
-                  ? `Provision ${ROLE_LABELS[roleFilter] || 'Member'}`
-                  : 'Provision Member'}
-              </span>
-            </button>
+              {roleFilter !== 'all' ? `Provision ${ROLE_LABELS[roleFilter] || 'Member'}` : 'Provision Member'}
+            </Button>
           )}
         </div>
-      </div>
+      </header>
 
-      {/* ── Role Filter Strip (All + 6 Canonical Roles) ──────────────── */}
-      <div
-        role="tablist"
-        aria-label="Filter directory by project role"
+      {/* ── Role tabs ────────────────────────────────────────────────── */}
+      <FilterBar
+        variant="tabs"
         className="team-role-tablist"
-      >
-        {(() => {
-          const totalCount = TEAMS.reduce((acc, t) => acc + (teamMembers[t.key]?.length || 0), 0);
-          const isAllActive = roleFilter === 'all';
-          return (
-            <button
-              id="team-container-all"
-              type="button"
-              role="tab"
-              aria-selected={isAllActive}
-              onClick={() => setRoleFilter('all')}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 7,
-                padding: '7px 12px',
-                borderRadius: 7,
-                border: isAllActive ? '1px solid var(--border)' : '1px solid transparent',
-                backgroundColor: isAllActive ? '#FFFFFF' : 'transparent',
-                color: isAllActive ? 'var(--ink)' : 'var(--text-secondary)',
-                fontSize: 12.5,
-                fontWeight: isAllActive ? 700 : 500,
-                cursor: 'pointer',
-                boxShadow: isAllActive ? '0 1px 2px rgba(24, 24, 27, 0.06)' : 'none',
-                transition: 'all 120ms ease'
-              }}
-            >
-              <span>All Roles</span>
-              <span style={{
-                fontSize: 11,
-                fontWeight: 700,
-                fontVariantNumeric: 'tabular-nums',
-                padding: '1px 6px',
-                borderRadius: 999,
-                backgroundColor: isAllActive ? 'var(--ink)' : 'rgba(24, 24, 27, 0.08)',
-                color: isAllActive ? '#FFFFFF' : 'var(--text-secondary)'
-              }}>
-                {totalCount}
-              </span>
-            </button>
-          );
-        })()}
+        label="Filter directory by project role"
+        items={roleTabs}
+        value={roleFilter}
+        onChange={setRoleFilter}
+      />
 
-        {TEAMS.map((team) => {
-          const count = (teamMembers[team.key] || []).length;
-          const isActive = roleFilter === team.key;
-          return (
-            <button
-              key={team.key}
-              id={`team-container-${team.key}`}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => setRoleFilter(team.key)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 7,
-                padding: '7px 12px',
-                borderRadius: 7,
-                border: isActive ? '1px solid var(--border)' : '1px solid transparent',
-                backgroundColor: isActive ? '#FFFFFF' : 'transparent',
-                color: isActive ? 'var(--ink)' : 'var(--text-secondary)',
-                fontSize: 12.5,
-                fontWeight: isActive ? 700 : 500,
-                cursor: 'pointer',
-                boxShadow: isActive ? '0 1px 2px rgba(24, 24, 27, 0.06)' : 'none',
-                transition: 'all 120ms ease'
-              }}
-            >
-              <span style={{
-                width: 7,
-                height: 7,
-                borderRadius: '50%',
-                backgroundColor: team.color,
-                flexShrink: 0
-              }} />
-              <span>{team.title}</span>
-              <span style={{
-                fontSize: 11,
-                fontWeight: 700,
-                fontVariantNumeric: 'tabular-nums',
-                padding: '1px 6px',
-                borderRadius: 999,
-                backgroundColor: isActive ? team.bg : 'rgba(24, 24, 27, 0.07)',
-                color: isActive ? team.color : 'var(--text-muted)'
-              }}>
-                {count}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* ── Lifecycle Status Filter & GC Notice ─────────────────────── */}
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: 12
-      }}>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {[
-            { key: 'all', label: 'All Statuses' },
-            { key: 'pending_approval', label: 'Pending Approval', count: pendingApprovalCount, highlight: pendingApprovalCount > 0 },
-            { key: 'pending_invitation', label: 'Pending Invitation' },
-            { key: 'active', label: 'Active' },
-            { key: 'suspended', label: 'Suspended' }
-          ].map(tab => {
-            const isSelected = statusFilter === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setStatusFilter(tab.key)}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  padding: '5px 11px',
-                  borderRadius: 999,
-                  fontSize: 12,
-                  fontWeight: isSelected ? 600 : 500,
-                  cursor: 'pointer',
-                  border: isSelected ? '1px solid var(--ink)' : '1px solid var(--border)',
-                  backgroundColor: isSelected ? 'var(--ink)' : '#FFFFFF',
-                  color: isSelected ? '#FFFFFF' : 'var(--text-secondary)',
-                  transition: 'background-color 120ms ease, color 120ms ease, border-color 120ms ease'
-                }}
-              >
-                <span>{tab.label}</span>
-                {tab.count !== undefined && tab.count > 0 && (
-                  <span style={{
-                    backgroundColor: tab.highlight ? '#DC2626' : '#6B7280',
-                    color: '#FFFFFF',
-                    padding: '1px 6px',
-                    borderRadius: 999,
-                    fontSize: 10.5,
-                    fontWeight: 700,
-                    fontVariantNumeric: 'tabular-nums'
-                  }}>
-                    {tab.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-
+      {/* ── Status filter & GC notice ────────────────────────────────── */}
+      <div className="team-subbar">
+        <FilterBar
+          variant="pills"
+          label="Filter by account status"
+          items={statusPills}
+          value={statusFilter}
+          onChange={setStatusFilter}
+        />
         {isGC && !isAdmin && (
-          <div style={{
-            fontSize: 12,
-            color: '#92400E',
-            backgroundColor: '#FFFBEB',
-            padding: '6px 12px',
-            borderRadius: 8,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            border: '1px solid #FDE68A'
-          }}>
-            <Info size={14} /> General Contractor mode: Added subcontractors require Facility Administrator approval.
-          </div>
+          <Notice tone="hold">
+            New subcontractor accounts need a facility administrator's approval before they can sign in.
+          </Notice>
         )}
       </div>
 
-      {/* ── Unified Personnel Directory Table ────────────────────────── */}
-      {(() => {
-        const visibleTeams = roleFilter === 'all'
-          ? TEAMS
-          : TEAMS.filter(t => t.key === roleFilter);
+      {/* ── Directory ────────────────────────────────────────────────── */}
+      <div className="card team-directory-card">
+        <div className="team-directory-scroll">
+          <table className="ui-table ui-table--cards team-directory-table">
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Role</th>
+                <th scope="col">Organization</th>
+                {showTradeCol && <th scope="col">Trade</th>}
+                <th scope="col">Status</th>
+                <th scope="col" className="team-col-presence">Presence</th>
+                <th scope="col" className="is-end"><span className="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredMembers.map((member) => {
+                const presence = getPresence(member.presence);
+                const status = member.status || 'active';
+                const isPendingApproval = status === 'pending_approval';
+                const isPendingInvitation = status === 'pending_invitation';
+                const isSuspended = status === 'suspended';
+                const isRejected = status === 'rejected';
+                const isSelf = currentUser && member.id === currentUser.id;
+                const rowTone = isPendingApproval ? 'is-hold' : isSuspended ? 'is-danger' : undefined;
 
-        const combinedMembers = visibleTeams.flatMap(t =>
-          (teamMembers[t.key] || []).map(m => ({ ...m, _teamKey: t.key, _teamMeta: t }))
-        );
+                return (
+                  <tr key={member.id} className={rowTone}>
+                    <td className="is-primary">
+                      <div className="team-person">
+                        <span className="team-person__avatar">
+                          <Avatar src={member.avatar_url || member.avatar} name={member.name} size={36} />
+                          <span className={`team-person__presence ${presence.tone}`} title={member.presenceText || presence.text} />
+                        </span>
+                        <div className="team-person__text">
+                          <div className="team-person__name">{member.name}</div>
+                          <div className="team-person__email">{member.email}</div>
+                          <div className="team-person__presence-text">{member.presenceText || presence.text}</div>
+                        </div>
+                      </div>
+                    </td>
 
-        const filteredMembers = combinedMembers.filter(m => {
-          const currentStatus = m.status || 'active';
-          if (statusFilter !== 'all' && currentStatus !== statusFilter) return false;
-          if (!searchQuery.trim()) return true;
-          const q = searchQuery.toLowerCase().trim();
-          return (
-            (m.name || '').toLowerCase().includes(q) ||
-            (m.email || '').toLowerCase().includes(q) ||
-            (m.role || '').toLowerCase().includes(q) ||
-            (ROLE_LABELS[m.role] || '').toLowerCase().includes(q) ||
-            (m.company || m.organization || '').toLowerCase().includes(q)
-          );
-        });
+                    <td data-label="Role">
+                      <Chip tone="neutral" dot={member._teamMeta?.color}>
+                        {ROLE_LABELS[member.role] || member.role}
+                      </Chip>
+                    </td>
 
-        const showTradeCol = roleFilter === 'all' || roleFilter === 'sub_contractor';
-        const activeRoleMeta = TEAMS.find(t => t.key === roleFilter);
-        const canAddCurrent = isAdmin || (isGC && (roleFilter === 'all' || roleFilter === 'sub_contractor'));
+                    <td data-label="Organization" className="is-muted team-col-org">
+                      {member.company || member.organization || '—'}
+                    </td>
 
-        return (
-          <div className="card team-directory-card">
-            <div className="team-directory-scroll">
-              <table className="team-directory-table">
-                <thead>
-                  <tr style={{
-                    backgroundColor: '#FAFAF9',
-                    borderBottom: '1px solid var(--border)',
-                    color: 'var(--text-muted)',
-                    fontSize: 11,
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.05em'
-                  }}>
-                    <th style={{ padding: '11px 16px' }}>Name &amp; Contact</th>
-                    <th style={{ padding: '11px 14px' }}>Role</th>
-                    <th style={{ padding: '11px 14px' }}>Organization</th>
-                    {showTradeCol && <th style={{ padding: '11px 14px' }}>Trade</th>}
-                    <th style={{ padding: '11px 14px' }}>Status</th>
-                    <th style={{ padding: '11px 14px' }}>Presence</th>
-                    <th style={{ padding: '11px 16px', textAlign: 'right' }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredMembers.map((member) => {
-                    const presence = getPresenceDot(member.presence);
-                    const tradeInfo = member.trade ? TRADES[member.trade] : null;
-                    const status = member.status || 'active';
-                    const isPendingApproval = status === 'pending_approval';
-                    const isPendingInvitation = status === 'pending_invitation';
-                    const isSuspended = status === 'suspended';
-                    const isRejected = status === 'rejected';
-                    const isSelf = currentUser && member.id === currentUser.id;
-                    const roleColor = member._teamMeta?.color || 'var(--text-muted)';
+                    {showTradeCol && (
+                      <td data-label="Trade">
+                        <TradeBadge trade={member.trade} />
+                      </td>
+                    )}
 
-                    return (
-                      <tr
-                        key={member.id}
-                        style={{
-                          borderBottom: '1px solid var(--border-subtle)',
-                          backgroundColor: isPendingApproval ? '#FEFCE8' : isSuspended ? '#FEF2F2' : '#FFFFFF',
-                          transition: 'background 120ms ease'
-                        }}
-                      >
-                        <td style={{ padding: '12px 16px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-                            <img
-                              src={member.avatar_url || member.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80'}
-                              alt={member.name}
-                              style={{
-                                width: 34,
-                                height: 34,
-                                borderRadius: '50%',
-                                objectFit: 'cover',
-                                border: '1px solid var(--border)'
-                              }}
-                            />
-                            <div>
-                              <div style={{ fontWeight: 600, color: 'var(--ink)' }}>{member.name}</div>
-                              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-                                {member.email}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
+                    <td data-label="Status">
+                      <StatusChip status={status} />
+                      {isRejected && member.rejection_reason && (
+                        <div className="team-reject-reason">Reason: {member.rejection_reason}</div>
+                      )}
+                    </td>
 
-                        <td style={{ padding: '12px 14px' }}>
-                          <span style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 6,
-                            padding: '3px 9px',
-                            borderRadius: 6,
-                            backgroundColor: 'var(--surface-muted)',
-                            color: 'var(--ink)',
-                            fontSize: 12,
-                            fontWeight: 600,
-                            border: '1px solid var(--border-subtle)',
-                            whiteSpace: 'nowrap'
-                          }}>
-                            <span style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: roleColor }} />
-                            {ROLE_LABELS[member.role] || member.role}
-                          </span>
-                        </td>
+                    <td data-label="Presence" className="team-col-presence">
+                      <span className={`team-presence ${presence.tone}`}>
+                        {member.presenceText || presence.text}
+                      </span>
+                    </td>
 
-                        <td style={{ padding: '12px 14px', color: 'var(--text-secondary)', fontWeight: 500 }}>
-                          {member.company || member.organization || '—'}
-                        </td>
-
-                        {showTradeCol && (
-                          <td style={{ padding: '12px 14px' }}>
-                            {tradeInfo ? (
-                              <span
-                                className="trade-stamp-badge"
-                                style={{ backgroundColor: tradeInfo.color }}
-                                title={tradeInfo.name}
-                              >
-                                {tradeInfo.code}
-                              </span>
-                            ) : (
-                              <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>—</span>
-                            )}
-                          </td>
+                    <td className="is-end">
+                      <div className="team-actions">
+                        {isPendingApproval && isAdmin && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="go"
+                              icon={<Check size={14} strokeWidth={3} aria-hidden="true" />}
+                              onClick={() => handleApproveMember(member)}
+                              aria-label={`Approve ${member.name}`}
+                            >
+                              Approve
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger-soft"
+                              icon={<X size={14} strokeWidth={3} aria-hidden="true" />}
+                              onClick={() => handleOpenRejectModal(member)}
+                              aria-label={`Reject ${member.name}`}
+                            >
+                              Reject
+                            </Button>
+                          </>
                         )}
 
-                        <td style={{ padding: '12px 14px' }}>
-                          {renderStatusBadge(status)}
-                          {isRejected && member.rejection_reason && (
-                            <div style={{ fontSize: 10.5, color: '#DC2626', marginTop: 2 }}>
-                              Reason: {member.rejection_reason}
-                            </div>
-                          )}
-                        </td>
+                        {(isPendingInvitation || isPendingApproval) && (
+                          <IconButton tone="info" label={`Copy a new invite link for ${member.name}`} onClick={() => handleResendInvite(member)}>
+                            <Copy size={16} aria-hidden="true" />
+                          </IconButton>
+                        )}
 
-                        <td style={{ padding: '12px 14px' }}>
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                            <span style={{ width: 7, height: 7, borderRadius: '50%', backgroundColor: presence.color }} />
-                            <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--text-secondary)' }}>
-                              {member.presenceText || presence.text}
-                            </span>
-                          </div>
-                        </td>
+                        {isAdmin && !isSelf && !isPendingApproval && !isRejected && (
+                          isSuspended ? (
+                            <IconButton tone="go" label={`Reactivate ${member.name}`} onClick={() => handleReactivateMember(member)}>
+                              <RotateCw size={16} aria-hidden="true" />
+                            </IconButton>
+                          ) : (
+                            <IconButton tone="danger" label={`Suspend ${member.name}`} onClick={() => handleSuspendMember(member)}>
+                              <Ban size={16} aria-hidden="true" />
+                            </IconButton>
+                          )
+                        )}
 
-                        <td style={{ padding: '12px 16px', textAlign: 'right' }}>
-                          <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6 }}>
-                            {isPendingApproval && isAdmin && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => handleApproveMember(member)}
-                                  className="btn"
-                                  style={{
-                                    backgroundColor: '#DCFCE7',
-                                    color: '#15803D',
-                                    border: '1px solid #86EFAC',
-                                    padding: '4px 8px',
-                                    borderRadius: 6,
-                                    fontSize: 12,
-                                    fontWeight: 700,
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: 4
-                                  }}
-                                  title="Approve this account"
-                                >
-                                  <Check size={13} strokeWidth={3} /> Approve
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenRejectModal(member)}
-                                  className="btn"
-                                  style={{
-                                    backgroundColor: '#FEE2E2',
-                                    color: '#B91C1C',
-                                    border: '1px solid #FCA5A5',
-                                    padding: '4px 8px',
-                                    borderRadius: 6,
-                                    fontSize: 12,
-                                    fontWeight: 700,
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: 4
-                                  }}
-                                  title="Reject this account"
-                                >
-                                  <X size={13} strokeWidth={3} /> Reject
-                                </button>
-                              </>
-                            )}
+                        <IconButton href={`mailto:${member.email}`} label={`Email ${member.name}`}>
+                          <Mail size={16} aria-hidden="true" />
+                        </IconButton>
+                        {member.phone && (
+                          <IconButton href={`tel:${member.phone}`} label={`Call ${member.name}`}>
+                            <Phone size={16} aria-hidden="true" />
+                          </IconButton>
+                        )}
 
-                            {(isPendingInvitation || isPendingApproval) && (
-                              <button
-                                type="button"
-                                onClick={() => handleResendInvite(member)}
-                                className="btn-icon"
-                                style={{
-                                  width: 30,
-                                  height: 30,
-                                  color: '#2563EB',
-                                  backgroundColor: '#EFF6FF',
-                                  border: '1px solid #BFDBFE'
-                                }}
-                                title="Resend invitation link / copy onboarding credential"
-                              >
-                                <Copy size={14} />
-                              </button>
-                            )}
-
-                            {isAdmin && !isSelf && !isPendingApproval && !isRejected && (
-                              isSuspended ? (
-                                <button
-                                  type="button"
-                                  onClick={() => handleReactivateMember(member)}
-                                  className="btn-icon"
-                                  style={{
-                                    width: 30,
-                                    height: 30,
-                                    color: '#15803D',
-                                    backgroundColor: '#DCFCE7',
-                                    border: '1px solid #86EFAC'
-                                  }}
-                                  title="Reactivate account access"
-                                >
-                                  <RotateCw size={14} />
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => handleSuspendMember(member)}
-                                  className="btn-icon"
-                                  style={{
-                                    width: 30,
-                                    height: 30,
-                                    color: '#DC2626',
-                                    backgroundColor: '#FEF2F2',
-                                    border: '1px solid #FECACA'
-                                  }}
-                                  title="Suspend account access"
-                                >
-                                  <Ban size={14} />
-                                </button>
-                              )
-                            )}
-
-                            <a
-                              href={`mailto:${member.email}`}
-                              className="btn-icon"
-                              style={{ width: 30, height: 30 }}
-                              title={`Email ${member.name}`}
-                            >
-                              <Mail size={14} />
-                            </a>
-                            {member.phone && (
-                              <a
-                                href={`tel:${member.phone}`}
-                                className="btn-icon"
-                                style={{ width: 30, height: 30 }}
-                                title={`Call ${member.phone}`}
-                              >
-                                <Phone size={14} />
-                              </a>
-                            )}
-
-                            {isAdmin && !isSelf && (
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveMember(member._teamKey, member.id)}
-                                className="btn-icon"
-                                style={{ width: 30, height: 30, color: 'var(--crimson)' }}
-                                title="Remove member permanently"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-
-                  {loadingTeam && filteredMembers.length === 0 && (
-                    <tr>
-                      <td
-                        colSpan={showTradeCol ? 7 : 6}
-                        style={{ padding: '42px 16px', textAlign: 'center', color: 'var(--text-muted)' }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-                          <span style={{
-                            width: 16, height: 16, borderRadius: '50%',
-                            border: '2px solid var(--amber)', borderTopColor: 'transparent',
-                            animation: 'spin 0.7s linear infinite', display: 'inline-block'
-                          }} />
-                          <span style={{ fontSize: 13, fontWeight: 500 }}>Loading personnel roster…</span>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-
-                  {!loadingTeam && filteredMembers.length === 0 && (
-                    <tr>
-                      <td
-                        colSpan={showTradeCol ? 7 : 6}
-                        style={{ padding: '48px 16px', textAlign: 'center' }}
-                      >
-                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-                          <Users size={28} color="var(--border)" />
-                          <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--ink)' }}>
-                            {searchQuery
-                              ? `No personnel match "${searchQuery}"`
-                              : statusFilter !== 'all'
-                              ? `No personnel with status "${statusFilter.replace('_', ' ')}"`
-                              : activeRoleMeta
-                              ? `No ${activeRoleMeta.title} accounts provisioned yet`
-                              : 'No team members provisioned yet'}
-                          </div>
-                          {!searchQuery && canAddCurrent && (
-                            <button
-                              type="button"
-                              onClick={() => handleOpenAddModal(roleFilter !== 'all' ? roleFilter : 'sub_contractor')}
-                              className="btn-secondary"
-                              style={{ fontSize: 12.5, padding: '6px 14px', marginTop: 4 }}
-                            >
-                              <Plus size={14} /> Provision {activeRoleMeta ? activeRoleMeta.title : 'Member'}
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* ── Provision Member Modal ─────────────────────────────────────────── */}
-      {isModalOpen && (
-        <div className="modal-overlay" onClick={() => setIsModalOpen(false)}>
-          <div
-            className="modal-card"
-            onClick={(e) => e.stopPropagation()}
-            style={{ maxWidth: 540, padding: '24px 28px', borderRadius: 12 }}
-          >
-            {/* Modal Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-              <div>
-                <h3 style={{ fontSize: 19, fontWeight: 700, color: 'var(--ink)' }}>
-                  Provision User Account
-                </h3>
-                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                  Assign authorized roles, trade classification, project access, and issue onboarding credentials.
-                </div>
-              </div>
-              <button onClick={() => setIsModalOpen(false)} className="btn-icon">
-                <X size={18} />
-              </button>
-            </div>
-
-            {/* General Contractor Notification */}
-            {isGC && !isAdmin && (
-              <div style={{
-                marginBottom: 16,
-                padding: '10px 14px',
-                borderRadius: 8,
-                backgroundColor: '#FEF3C7',
-                border: '1px solid #FCD34D',
-                fontSize: 12,
-                color: '#92400E',
-                display: 'flex',
-                gap: 8,
-                alignItems: 'flex-start'
-              }}>
-                <Info size={16} style={{ flexShrink: 0, marginTop: 1 }} />
-                <div>
-                  <strong>Contractor Sponsorship Notice:</strong> As a General Contractor, newly provisioned subcontractor accounts will be created in a <em>Pending Approval</em> state and must be authorized by a Facility Administrator before access is activated.
-                </div>
-              </div>
-            )}
-
-            {/* Form */}
-            <form onSubmit={handleAddMemberSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {/* Target Team Container Selector */}
-              {isAdmin && (
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6, color: 'var(--ink)' }}>
-                    Personnel Category
-                  </label>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                    {TEAMS.map((t) => {
-                      const isSelected = targetTeam === t.key;
-                      return (
-                        <button
-                          type="button"
-                          key={t.key}
-                          onClick={() => {
-                            setTargetTeam(t.key);
-                            setForm(f => ({ ...f, role: t.defaultRole }));
-                          }}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 8,
-                            padding: '8px 12px',
-                            borderRadius: 8,
-                            border: isSelected ? `2px solid ${t.color}` : '1px solid var(--border)',
-                            backgroundColor: isSelected ? t.bg : '#FFFFFF',
-                            color: isSelected ? t.color : 'var(--ink)',
-                            fontSize: 12,
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            textAlign: 'left'
-                          }}
-                        >
-                          <t.icon size={15} color={t.color} />
-                          <span>{t.title.replace(' Team', '').replace(' Members', '')}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Full Name & Email */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <div>
-                  <label htmlFor="team-member-name" style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6, color: 'var(--ink)' }}>
-                    Full Name
-                    <span className="required-asterisk" aria-hidden="true">*</span>
-                  </label>
-                  <input
-                    id="team-member-name"
-                    type="text"
-                    required
-                    placeholder="e.g. Jordan Miller"
-                    value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
-                    className="input-field"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="team-member-email" style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6, color: 'var(--ink)' }}>
-                    Work Email
-                    <span className="required-asterisk" aria-hidden="true">*</span>
-                  </label>
-                  <input
-                    id="team-member-email"
-                    type="email"
-                    required
-                    placeholder="e.g. jordan@construct.com"
-                    value={form.email}
-                    onChange={(e) => setForm({ ...form, email: e.target.value })}
-                    className="input-field"
-                  />
-                </div>
-              </div>
-
-              {/* Role & Company Dropdowns */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                {/* Role / Position Title Dropdown */}
-                <div>
-                  <label htmlFor="user-role-select" style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6, color: 'var(--ink)' }}>
-                    Role / Position Title
-                    <span className="required-asterisk" aria-hidden="true">*</span>
-                  </label>
-                  <select
-                    id="user-role-select"
-                    required
-                    value={form.role}
-                    onChange={(e) => {
-                      const selectedKey = e.target.value;
-                      const roleObj = CANONICAL_ROLES.find(r => r.key === selectedKey);
-                      setForm(f => ({ ...f, role: selectedKey }));
-                      if (roleObj) {
-                        setTargetTeam(roleObj.teamCategory);
-                      }
-                    }}
-                    className="select-field"
-                    style={{ width: '100%', height: 38 }}
-                  >
-                    {(isGC && !isAdmin
-                      ? CANONICAL_ROLES.filter(r => r.key === 'sub_contractor')
-                      : CANONICAL_ROLES
-                    ).map(r => (
-                      <option key={r.key} value={r.key}>
-                        {r.label} — {r.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Company / Organization Dropdown */}
-                <div>
-                  <label htmlFor="user-org-select" style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6, color: 'var(--ink)' }}>
-                    Company / Organization
-                    <span className="required-asterisk" aria-hidden="true">*</span>
-                  </label>
-                  <select
-                    id="user-org-select"
-                    value={isCustomOrg ? '__custom__' : form.company}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (val === '__custom__') {
-                        setIsCustomOrg(true);
-                      } else {
-                        setIsCustomOrg(false);
-                        setForm(f => ({ ...f, company: val }));
-                      }
-                    }}
-                    className="select-field"
-                    style={{ width: '100%', height: 38 }}
-                  >
-                    {availableCompanies.map(c => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                    <option value="__custom__">+ Other / Custom Organization...</option>
-                  </select>
-
-                  {isCustomOrg && (
-                    <div style={{ marginTop: 6 }}>
-                      <input
-                        type="text"
-                        required
-                        placeholder="Enter organization name..."
-                        value={form.customCompany}
-                        onChange={(e) => setForm(f => ({ ...f, customCompany: e.target.value }))}
-                        className="input-field"
-                        style={{ width: '100%', height: 34, fontSize: 12 }}
-                        autoFocus
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Role Scope & Authority Guidance Card */}
-              {(() => {
-                const activeRoleObj = CANONICAL_ROLES.find(r => r.key === form.role);
-                if (!activeRoleObj) return null;
-                return (
-                  <div style={{
-                    padding: '10px 14px',
-                    borderRadius: 8,
-                    backgroundColor: activeRoleObj.bg || '#F3F4F6',
-                    border: `1px solid ${activeRoleObj.border || '#E5E7EB'}`,
-                    fontSize: 12,
-                    lineHeight: 1.45,
-                    color: 'var(--ink)'
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, color: activeRoleObj.color, marginBottom: 2 }}>
-                      <span>{activeRoleObj.label}</span>
-                      <span style={{ fontWeight: 500, opacity: 0.85 }}>({activeRoleObj.title})</span>
-                    </div>
-                    <div style={{ color: 'var(--text-secondary)', fontSize: 11 }}>
-                      {activeRoleObj.description}
-                    </div>
-                  </div>
+                        {isAdmin && !isSelf && (
+                          <IconButton tone="danger" label={`Remove ${member.name}`} onClick={() => handleRemoveMember(member._teamKey, member.id)}>
+                            <Trash2 size={16} aria-hidden="true" />
+                          </IconButton>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
                 );
-              })()}
+              })}
 
-              {/* Project Assignment (Defaults to All Open Projects) */}
-              {projects.length > 0 && (
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                    <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink)', margin: 0 }}>
-                      Assigned Project(s)
-                    </label>
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const openIds = projects.filter(isOpenProject).map(p => p.id);
-                          setForm(f => ({ ...f, projectIds: openIds }));
-                        }}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          padding: 0,
-                          fontSize: 11,
-                          color: '#2563EB',
-                          cursor: 'pointer',
-                          fontWeight: 600,
-                          textDecoration: 'underline'
-                        }}
-                      >
-                        Select All Open ({projects.filter(isOpenProject).length})
-                      </button>
-                      <span style={{ color: 'var(--border)', fontSize: 11 }}>|</span>
-                      <button
-                        type="button"
-                        onClick={() => setForm(f => ({ ...f, projectIds: [] }))}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          padding: 0,
-                          fontSize: 11,
-                          color: 'var(--text-muted)',
-                          cursor: 'pointer',
-                          fontWeight: 600
-                        }}
-                      >
-                        Clear All
-                      </button>
+              {loadingTeam && filteredMembers.length === 0 && (
+                <tr className="ui-table__full">
+                  <td colSpan={columnCount}>
+                    <div className="team-loading">
+                      <Spinner label="Loading team" />
+                      <span>Loading team…</span>
                     </div>
-                  </div>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 6 }}>
-                    All open projects are selected by default. You can customize assignments below.
-                  </div>
-                  <div style={{
-                    maxHeight: 125,
-                    overflowY: 'auto',
-                    border: '1px solid var(--border)',
-                    borderRadius: 8,
-                    padding: '8px 12px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 6
-                  }}>
-                    {projects.filter(isRealProject).map(proj => {
-                      const isChecked = form.projectIds.includes(proj.id);
-                      const isOpen = isOpenProject(proj);
-                      return (
-                        <label
-                          key={proj.id}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 8,
-                            fontSize: 12,
-                            cursor: 'pointer',
-                            padding: '2px 0'
-                          }}
+                  </td>
+                </tr>
+              )}
+
+              {!loadingTeam && filteredMembers.length === 0 && (
+                <tr className="ui-table__full">
+                  <td colSpan={columnCount}>
+                    <EmptyState
+                      icon={Users}
+                      title={emptyTitle}
+                      action={!searchQuery && canAddCurrent && (
+                        <Button
+                          size="sm"
+                          icon={<Plus size={14} aria-hidden="true" />}
+                          onClick={() => handleOpenAddModal(roleFilter !== 'all' ? roleFilter : 'sub_contractor')}
                         >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <input
-                              type="checkbox"
-                              checked={isChecked}
-                              onChange={(e) => {
-                                if (e.target.checked) {
-                                  setForm(f => ({ ...f, projectIds: [...f.projectIds, proj.id] }));
-                                } else {
-                                  setForm(f => ({ ...f, projectIds: f.projectIds.filter(id => id !== proj.id) }));
-                                }
-                              }}
-                            />
-                            <span style={{ fontWeight: isChecked ? 600 : 400, color: 'var(--ink)' }}>{proj.name}</span>
-                            <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>({proj.code || 'Project'})</span>
-                          </div>
-                          <span style={{
-                            fontSize: 10,
-                            fontWeight: 700,
-                            padding: '1px 6px',
-                            borderRadius: 4,
-                            backgroundColor: isOpen ? '#DCFCE7' : '#F3F4F6',
-                            color: isOpen ? '#15803D' : '#6B7280',
-                            border: `1px solid ${isOpen ? '#86EFAC' : '#E5E7EB'}`
-                          }}>
-                            {isOpen ? 'Open' : (proj.status || 'Archived')}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
+                          Provision {activeRoleMeta ? activeRoleMeta.title : 'Member'}
+                        </Button>
+                      )}
+                    />
+                  </td>
+                </tr>
               )}
+            </tbody>
+          </table>
+        </div>
+      </div>
 
-              {/* Trade Code (for Subcontractor or Crew) */}
-              {targetTeam === 'sub_contractor' && (
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6, color: 'var(--ink)' }}>
-                    Trade Stamp Attribution
-                  </label>
-                  <select
-                    value={form.trade}
-                    onChange={(e) => setForm({ ...form, trade: e.target.value })}
-                    className="select-field"
-                  >
-                    {Object.keys(TRADES).map(k => (
-                      <option key={k} value={k}>
-                        [{k}] {TRADES[k].name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+      {/* ── Provision member ─────────────────────────────────────────── */}
+      <Dialog
+        open={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title="Provision a user account"
+        description="Choose their role, company and projects. They'll get a one-time link to set their own password."
+        width={560}
+        as="form"
+        bodyProps={{ onSubmit: handleAddMemberSubmit }}
+        footer={(
+          <>
+            <Button variant="ghost" onClick={() => setIsModalOpen(false)}>Cancel</Button>
+            <Button type="submit" variant="primary" icon={<UserPlus size={16} aria-hidden="true" />}>
+              Create account and invite
+            </Button>
+          </>
+        )}
+      >
+        {isGC && !isAdmin && (
+          <Notice tone="hold">
+            New subcontractor accounts start as <em>pending approval</em>. A facility administrator must approve them before they can sign in.
+          </Notice>
+        )}
 
-              {/* Modal Buttons */}
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border-subtle)' }}>
+        {isAdmin && (
+          <fieldset className="team-category-picker">
+            <legend className="ui-field__label">Personnel category</legend>
+            <div className="team-category-grid">
+              {TEAMS.map((t) => (
                 <button
                   type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="btn btn-ghost"
-                  style={{ fontSize: 13 }}
+                  key={t.key}
+                  className="team-category"
+                  aria-pressed={targetTeam === t.key}
+                  style={{ '--team-color': t.color, '--team-tint': t.bg }}
+                  onClick={() => {
+                    setTargetTeam(t.key);
+                    setForm(f => ({ ...f, role: t.defaultRole }));
+                  }}
                 >
-                  Cancel
+                  <t.icon size={16} aria-hidden="true" />
+                  <span>{t.title.replace(' Team', '').replace(' Members', '')}</span>
                 </button>
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  style={{ fontSize: 13, padding: '8px 18px' }}
-                >
-                  <UserPlus size={16} /> Provision User & Generate Invite
-                </button>
-              </div>
-            </form>
-          </div>
+              ))}
+            </div>
+          </fieldset>
+        )}
+
+        <div className="team-form-row">
+          <Field label="Full name" required>
+            <Input
+              id="team-member-name"
+              type="text"
+              placeholder="Jordan Miller"
+              autoComplete="off"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+            />
+          </Field>
+          <Field label="Work email" required>
+            <Input
+              id="team-member-email"
+              type="email"
+              placeholder="jordan@company.com"
+              autoComplete="off"
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+            />
+          </Field>
         </div>
-      )}
 
-      {/* ── Credential Handoff / Invitation Modal ───────────────────────── */}
-      {inviteModalData && (
-        <div className="modal-overlay" onClick={() => setInviteModalData(null)}>
-          <div
-            className="modal-card"
-            onClick={(e) => e.stopPropagation()}
-            style={{ maxWidth: 520, padding: '26px 28px', borderRadius: 12 }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-              <div style={{
-                width: 44,
-                height: 44,
-                borderRadius: '50%',
-                backgroundColor: '#DCFCE7',
-                border: '2px solid #86EFAC',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#15803D'
-              }}>
-                <CheckCircle2 size={24} />
-              </div>
-              <div>
-                <h3 style={{ fontSize: 19, fontWeight: 700, color: 'var(--ink)' }}>
-                  Account Provisioned & Ready
-                </h3>
-                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                  A secure, single-use onboarding credential has been generated.
-                </div>
-              </div>
-            </div>
+        <div className="team-form-row">
+          <Field label="Role / position title" required>
+            <Select
+              id="user-role-select"
+              value={form.role}
+              onChange={(e) => {
+                const selectedKey = e.target.value;
+                const roleObj = CANONICAL_ROLES.find(r => r.key === selectedKey);
+                setForm(f => ({ ...f, role: selectedKey }));
+                if (roleObj) setTargetTeam(roleObj.teamCategory);
+              }}
+            >
+              {(isGC && !isAdmin
+                ? CANONICAL_ROLES.filter(r => r.key === 'sub_contractor')
+                : CANONICAL_ROLES
+              ).map(r => (
+                <option key={r.key} value={r.key}>{r.label} ({r.title})</option>
+              ))}
+            </Select>
+          </Field>
 
-            <div style={{
-              backgroundColor: '#F9FAFB',
-              border: '1px solid #E5E7EB',
-              borderRadius: 8,
-              padding: '14px 16px',
-              marginBottom: 18,
-              fontSize: 13
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <span style={{ color: '#6B7280' }}>Recipient:</span>
-                <strong style={{ color: '#111827' }}>{inviteModalData.member?.name}</strong>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <span style={{ color: '#6B7280' }}>Email Address:</span>
-                <span style={{ fontFamily: 'var(--font-mono)', color: '#111827' }}>{inviteModalData.member?.email}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: '#6B7280' }}>Assigned Role:</span>
-                <strong style={{ color: '#111827' }}>{inviteModalData.member?.role}</strong>
-              </div>
-            </div>
-
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6, color: 'var(--ink)' }}>
-              Secure Onboarding Invitation Link (Expires in 7 Days)
-            </label>
-            <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-              <input
+          <div className="team-org">
+            <Field label="Company / organization" required>
+              <Select
+                id="user-org-select"
+                value={isCustomOrg ? '__custom__' : form.company}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '__custom__') {
+                    setIsCustomOrg(true);
+                  } else {
+                    setIsCustomOrg(false);
+                    setForm(f => ({ ...f, company: val }));
+                  }
+                }}
+              >
+                {availableCompanies.map(c => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+                <option value="__custom__">Other organization…</option>
+              </Select>
+            </Field>
+            {isCustomOrg && (
+              <Input
                 type="text"
-                readOnly
-                value={inviteModalData.inviteUrl}
-                style={{
-                  flex: 1,
-                  padding: '9px 12px',
-                  borderRadius: 6,
-                  border: '1px solid var(--border)',
-                  backgroundColor: '#FFFFFF',
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: 12,
-                  color: 'var(--ink)'
-                }}
+                required
+                aria-label="Organization name"
+                placeholder="Organization name"
+                value={form.customCompany}
+                onChange={(e) => setForm(f => ({ ...f, customCompany: e.target.value }))}
+                autoFocus
               />
-              <button
-                type="button"
-                onClick={() => handleCopyInvite(inviteModalData.inviteUrl)}
-                className="btn btn-primary"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  fontSize: 12,
-                  fontWeight: 700,
-                  padding: '0 16px'
-                }}
-              >
-                {copiedLink ? <Check size={14} /> : <Copy size={14} />}
-                <span>{copiedLink ? 'Copied!' : 'Copy Link'}</span>
-              </button>
-            </div>
-
-            <div style={{
-              fontSize: 11,
-              color: '#6B7280',
-              lineHeight: 1.5,
-              marginBottom: 20
-            }}>
-              <strong>Security Protocol:</strong> This credential link allows the recipient to complete first-login identity verification and establish their own private password. Plaintext credentials are never emailed or stored in plaintext.
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button
-                type="button"
-                onClick={() => setInviteModalData(null)}
-                className="btn btn-secondary"
-                style={{ fontSize: 13, padding: '7px 20px' }}
-              >
-                Done
-              </button>
-            </div>
+            )}
           </div>
         </div>
-      )}
 
-      {/* ── Rejection Reason Modal ────────────────────────────────────────── */}
-      {rejectionTarget && (
-        <div className="modal-overlay" onClick={() => setRejectionTarget(null)}>
-          <div
-            className="modal-card"
-            onClick={(e) => e.stopPropagation()}
-            style={{ maxWidth: 460, padding: '24px 26px', borderRadius: 12 }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <AlertTriangle size={20} color="#DC2626" />
-                <h3 style={{ fontSize: 18, fontWeight: 700, color: 'var(--ink)' }}>
-                  Reject Account Authorization
-                </h3>
-              </div>
-              <button onClick={() => setRejectionTarget(null)} className="btn-icon">
-                <X size={18} />
-              </button>
+        {activeRoleObj && (
+          <div className="team-role-note" style={{ '--team-color': activeRoleObj.color, '--team-tint': activeRoleObj.bg }}>
+            <div className="team-role-note__title">
+              {activeRoleObj.label} <span>({activeRoleObj.title})</span>
             </div>
+            <p>{activeRoleObj.description}</p>
+          </div>
+        )}
 
-            <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 14 }}>
-              Are you sure you want to reject the provisioning request for <strong>{rejectionTarget.name}</strong> ({rejectionTarget.email})?
+        {projects.length > 0 && (
+          <fieldset className="team-projects">
+            <div className="ui-field__label">
+              <legend>Assigned projects</legend>
+              <span className="team-projects__actions">
+                <Button variant="link" size="sm" onClick={() => setForm(f => ({ ...f, projectIds: openProjects.map(p => p.id) }))}>
+                  Select all open ({openProjects.length})
+                </Button>
+                <Button variant="link" size="sm" className="ui-btn--muted" onClick={() => setForm(f => ({ ...f, projectIds: [] }))}>
+                  Clear
+                </Button>
+              </span>
+            </div>
+            <p className="ui-field__hint">All open projects are selected to start with.</p>
+            <div className="team-projects__list">
+              {projects.filter(isRealProject).map(proj => {
+                const isChecked = form.projectIds.includes(proj.id);
+                const isOpen = isOpenProject(proj);
+                return (
+                  <label key={proj.id} className="team-project">
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={(e) => {
+                        setForm(f => ({
+                          ...f,
+                          projectIds: e.target.checked
+                            ? [...f.projectIds, proj.id]
+                            : f.projectIds.filter(id => id !== proj.id),
+                        }));
+                      }}
+                    />
+                    <span className="team-project__name">{proj.name}</span>
+                    <span className="team-project__code">{proj.code || 'Project'}</span>
+                    <Chip tone={isOpen ? 'go' : 'muted'}>{isOpen ? 'Open' : (proj.status || 'Archived')}</Chip>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        )}
+
+        {targetTeam === 'sub_contractor' && (
+          <Field label="Trade">
+            <Select value={form.trade} onChange={(e) => setForm({ ...form, trade: e.target.value })}>
+              {Object.keys(TRADES).map(k => (
+                <option key={k} value={k}>{k} · {TRADES[k].name}</option>
+              ))}
+            </Select>
+          </Field>
+        )}
+      </Dialog>
+
+      {/* ── Invite link handoff ──────────────────────────────────────── */}
+      <Dialog
+        open={!!inviteModalData}
+        onClose={() => setInviteModalData(null)}
+        title="Account created"
+        description="Send this one-time link so they can set their own password. It expires in 7 days."
+        icon={<span className="team-success-icon"><CheckCircle2 size={22} aria-hidden="true" /></span>}
+        footer={<Button variant="secondary" onClick={() => setInviteModalData(null)}>Done</Button>}
+      >
+        {inviteModalData && (
+          <>
+            <dl className="team-invite-summary">
+              <div><dt>Name</dt><dd>{inviteModalData.member?.name}</dd></div>
+              <div><dt>Email</dt><dd>{inviteModalData.member?.email}</dd></div>
+              <div><dt>Role</dt><dd>{ROLE_LABELS[inviteModalData.member?.role] || inviteModalData.member?.role}</dd></div>
+            </dl>
+
+            <Field label="Invite link">
+              <div className="team-invite-link">
+                <Input type="text" readOnly value={inviteModalData.inviteUrl} onFocus={(e) => e.target.select()} />
+                <Button
+                  variant="primary"
+                  icon={copiedLink ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+                  onClick={() => handleCopyInvite(inviteModalData.inviteUrl)}
+                >
+                  {copiedLink ? 'Copied' : 'Copy link'}
+                </Button>
+              </div>
+            </Field>
+
+            <p className="ui-field__hint">
+              The link lets them confirm their identity and choose a password. Passwords are never emailed or stored in plain text.
             </p>
+          </>
+        )}
+      </Dialog>
 
-            <div style={{ marginBottom: 18 }}>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6, color: 'var(--ink)' }}>
-                Rejection Reason (Recorded in Audit Log)
-              </label>
-              <textarea
+      {/* ── Reject request ───────────────────────────────────────────── */}
+      <Dialog
+        open={!!rejectionTarget}
+        onClose={() => setRejectionTarget(null)}
+        title="Reject account request"
+        width={460}
+        icon={<AlertTriangle size={20} className="team-danger-icon" aria-hidden="true" />}
+        footer={(
+          <>
+            <Button variant="ghost" onClick={() => setRejectionTarget(null)}>Cancel</Button>
+            <Button variant="danger" onClick={handleConfirmReject}>Reject request</Button>
+          </>
+        )}
+      >
+        {rejectionTarget && (
+          <>
+            <p className="team-dialog-text">
+              Reject the account request for <strong>{rejectionTarget.name}</strong> ({rejectionTarget.email})?
+            </p>
+            <Field label="Reason" hint="Saved in the audit log.">
+              <Textarea
                 rows={3}
-                placeholder="e.g. Unverified trade license or contractor relationship..."
+                placeholder="Trade license could not be verified"
                 value={rejectionReason}
                 onChange={(e) => setRejectionReason(e.target.value)}
-                className="input-field"
-                style={{ width: '100%', resize: 'none', fontSize: 13 }}
+                data-autofocus
               />
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-              <button
-                type="button"
-                onClick={() => setRejectionTarget(null)}
-                className="btn btn-ghost"
-                style={{ fontSize: 13 }}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmReject}
-                className="btn"
-                style={{
-                  backgroundColor: '#DC2626',
-                  color: '#FFFFFF',
-                  fontWeight: 700,
-                  fontSize: 13,
-                  padding: '8px 18px',
-                  borderRadius: 6
-                }}
-              >
-                Confirm Rejection
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+            </Field>
+          </>
+        )}
+      </Dialog>
     </div>
   );
 }
