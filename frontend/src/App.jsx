@@ -512,6 +512,7 @@ export default function App() {
       actorRole: role || currentUser?.role || 'Field Operations',
       actorCompany: company || currentUser?.company || 'Apex Construction GC',
       time: 'Just now',
+      created_at: new Date().toISOString(),
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       color: cat === 'Projects' ? '#2563EB' : cat === 'Blueprints' ? '#7C3AED' : cat === 'Assignments' ? 'var(--amber)' : cat === 'Team' ? '#16A34A' : '#059669',
       bg: cat === 'Projects' ? '#DBEAFE' : cat === 'Blueprints' ? '#EDE9FE' : cat === 'Assignments' ? '#FEF3C7' : cat === 'Team' ? '#DCFCE7' : '#D1FAE5'
