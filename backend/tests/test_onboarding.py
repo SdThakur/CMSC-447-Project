@@ -5,7 +5,7 @@ credential handoff, lifecycle states, and security boundaries.
 import pytest
 from datetime import datetime, timezone, timedelta
 from app.database import execute_write, execute_one
-from app.auth import create_token, hash_password
+from app.auth import create_token
 
 
 @pytest.fixture

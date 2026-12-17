@@ -1,56 +1,84 @@
 /* ==========================================================================
-   PunchList Pro — Master Design System
-   Tablet-First Enterprise Construction Field Management UI
+   PunchList Pro — Design tokens ("Field Set")
+   A clean drawing set carried in a hi-vis vest: cool vellum ground, graphite
+   ink, redline markup for pins, one hi-vis orange action per screen.
+   See DESIGN_PLAN.md (Part B). Contrast pairs are checked by
+   src/__tests__/themeContrast.test.js — add new text/background pairs there.
    ========================================================================== */
 
 :root {
-  /* Brand & Semantic Palette */
-  --bg: #F8F7F4;                 /* Warm off-white app background */
-  --bg-canvas: #EDE8DE;          /* Subtle paper tone for blueprint background */
-  --amber: #D97706;              /* Primary action / brand accent (construction amber) */
-  --amber-hover: #B45309;
-  --amber-light: #FEF3C7;
-  --amber-tint: rgba(217, 119, 6, 0.12);
-  --amber-glow: rgba(217, 119, 6, 0.12);
-  --timber: #5C3A21;             /* Timber brown — secondary accents, eyebrows */
-  --timber-dark: #3E2413;
-  --timber-light: #F5EFE7;
-  --crimson: #DC2626;            /* Safety crimson — critical priority, danger */
-  --crimson-light: #FEE2E2;
-  --crimson-border: #FCA5A5;
-  --crimson-glow: rgba(220, 38, 38, 0.12);
-  --ink: #18181B;                /* Deep charcoal — sidebar rail, headings */
-  --ink-dark: #09090B;
-  --ink-subtle: #27272A;
-  --ink-border: #3F3F46;
-  --ink-hover: #222226;
+  /* ── Core palette ─────────────────────────────────────────────────────── */
+  --vellum: #F2F4F3;             /* App ground: cool tracing-paper grey */
+  --vellum-deep: #E4E8E6;        /* Drawing canvas surround */
+  --sheet: #FFFFFF;              /* Surfaces and the drawing itself */
+  --graphite: #22282B;           /* Text, rail, strong borders */
+  --graphite-80: #3A4246;
+  --graphite-60: #4A5256;        /* Secondary text (7.2:1 on vellum) */
+  --graphite-45: #5F676B;        /* Tertiary text (5.2:1 on vellum) */
+  --graphite-14: #D3D8D6;        /* Hairline borders */
+  --graphite-08: #E6E9E8;        /* Subtle dividers */
+  --hivis: #FF6A13;              /* Primary action fill — always with graphite text (5.2:1) */
+  --hivis-hover: #FF8540;
+  --hivis-press: #FF9A5E;        /* Pressed: lighter, keeps graphite text ≥ 4.5:1 */
+  --hivis-ink: #B34A00;          /* Orange as text/icon on light surfaces (5.4:1), or white-on fill */
+  --hivis-ink-hover: #8F3A00;
+  --hivis-tint: #FFF0E6;
+  --redline: #C4122F;            /* Pins, markup, critical (6.0:1 on white) */
+  --redline-tint: #FDE8EB;
+  --blueline: #1D5FA6;           /* Links, selection, focus (6.5:1) */
+  --blueline-tint: #E7F0FA;
+  --go: #17703A;                 /* Resolved / approved (6.2:1) */
+  --go-tint: #E3F4E8;
+  --hold: #8A5A00;               /* Waiting / in review (5.9:1) */
+  --hold-tint: #FFF4D6;
+
+  /* ── Legacy names, mapped onto the palette above (migrate in D1) ──────── */
+  --bg: var(--vellum);
+  --bg-canvas: var(--vellum-deep);
+  --amber: var(--hivis-ink);     /* Was var(--amber) (3.2:1 with white). Now text-safe both ways. */
+  --amber-hover: var(--hivis-ink-hover);
+  --amber-light: var(--hivis-tint);
+  --amber-tint: rgba(179, 74, 0, 0.10);
+  --amber-glow: rgba(179, 74, 0, 0.10);
+  --timber: var(--graphite-60);  /* Brown accents retired; neutral secondary */
+  --timber-dark: var(--graphite);
+  --timber-light: var(--graphite-08);
+  --crimson: var(--redline);
+  --crimson-light: var(--redline-tint);
+  --crimson-border: #F2A7B3;
+  --crimson-glow: rgba(196, 18, 47, 0.12);
+  --ink: var(--graphite);
+  --ink-dark: #161B1D;
+  --ink-subtle: #2C3336;
+  --ink-border: #454D51;
+  --ink-hover: #2A3134;
 
   /* Surfaces & Borders */
-  --surface: #FFFFFF;
-  --surface-muted: #F7F5F0;
-  --surface-hover: #F2EFE9;
-  --border: #DCD5C8;
-  --border-subtle: #EDE8DF;
-  --border-focus: #D97706;
+  --surface: var(--sheet);
+  --surface-muted: #F7F8F8;
+  --surface-hover: #EDF0EF;
+  --border: var(--graphite-14);
+  --border-subtle: var(--graphite-08);
+  --border-focus: var(--blueline);
 
-  /* Text Colors */
-  --text-main: #18181B;
-  --text-secondary: #3F3F46;
-  --text-muted: #52525B;
-  --text-light: #71717A;
-  --text-on-dark-muted: #A1A1AA; /* Accessible contrast on dark ink (6.9:1 on #18181B) */
+  /* Text */
+  --text-main: var(--graphite);
+  --text-secondary: var(--graphite-80);
+  --text-muted: var(--graphite-60);
+  --text-light: var(--graphite-45);
+  --text-on-dark-muted: #AEB6B9;
   --text-inverse: #FFFFFF;
 
-  /* Semantic Status Colors */
-  --success: #15803D;            /* Accessible delta/positive indicator (4.61:1 on #FFFFFF) */
-  --success-light: #DCFCE7;
-  --success-border: #86EFAC;
-  --info: #1D4ED8;
-  --info-bg: #EFF6FF;
-  --info-border: #BFDBFE;
-  --warning: #B45309;
-  --warning-bg: #FEF3C7;
-  --warning-border: #FCD34D;
+  /* Semantic status */
+  --success: var(--go);
+  --success-light: var(--go-tint);
+  --success-border: #9FD3B0;
+  --info: var(--blueline);
+  --info-bg: var(--blueline-tint);
+  --info-border: #B5CDEA;
+  --warning: var(--hold);
+  --warning-bg: var(--hold-tint);
+  --warning-border: #EBCB7A;
   --danger: #B91C1C;
   --danger-bg: #FEE2E2;
   --danger-border: #FCA5A5;
@@ -60,39 +88,48 @@
   --page-py: 24px;
   --page-gap: 24px;
 
-  /* Trade Colors (Distinct stamps, pins, bars, and tags) */
-  --trade-mp: #0284C7; /* Mechanical/Plumbing */
+  /* Trade colors: pin rings and trade badges only (white text ≥ 4.9:1) */
+  --trade-mp: #0369A1; /* Mechanical/Plumbing */
   --trade-ac: #4F46E5; /* Architectural */
-  --trade-el: #D97706; /* Electrical */
-  --trade-fp: #DC2626; /* Fire Protection */
+  --trade-el: #A16207; /* Electrical */
+  --trade-fp: #B91C1C; /* Fire Protection */
   --trade-st: #7C3AED; /* Structural */
-  --trade-gl: #0D9488; /* Glazing */
-  --trade-dw: #EA580C; /* Drywall */
-  --trade-fl: #16A34A; /* Flooring */
+  --trade-gl: #0F766E; /* Glazing */
+  --trade-dw: #C2410C; /* Drywall */
+  --trade-fl: #15803D; /* Flooring */
 
-  /* Trade Backgrounds */
   --trade-mp-bg: #E0F2FE;
   --trade-ac-bg: #EEF2FF;
-  --trade-el-bg: #FEF3C7;
+  --trade-el-bg: #FEF6DC;
   --trade-fp-bg: #FEE2E2;
   --trade-st-bg: #EDE9FE;
   --trade-gl-bg: #CCFBF1;
   --trade-dw-bg: #FFEDD5;
   --trade-fl-bg: #DCFCE7;
 
-  /* Status Colors */
-  --status-open: #0284C7;
+  /* Status chips: dark text on light tint, every pair ≥ 4.5:1 */
+  --status-open: #0369A1;
   --status-open-bg: #E0F2FE;
-  --status-progress: #D97706;
-  --status-progress-bg: #FEF3C7;
-  --status-review: #7C3AED;
+  --status-progress: var(--hold);
+  --status-progress-bg: var(--hold-tint);
+  --status-review: #6D28D9;
   --status-review-bg: #EDE9FE;
-  --status-resolved: #16A34A;
+  --status-resolved: #15803D;
   --status-resolved-bg: #DCFCE7;
 
-  /* Typography */
-  --font-sans: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  /* ── Typography ───────────────────────────────────────────────────────── */
+  /* One family. Condensed width for sheet/pin numbers and titles; tabular
+     figures everywhere replace the old monospace face. */
+  --font-sans: 'Archivo Variable', 'Archivo', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: var(--font-sans);
+  --font-stretch-condensed: 75%;
+  --text-12: 12px;
+  --text-13: 13px;
+  --text-15: 15px;
+  --text-18: 18px;
+  --text-22: 22px;
+  --text-27: 27px;
+  --text-32: 32px;
 
   /* Layout Dimensions */
   --rail-width: 248px;
@@ -100,7 +137,10 @@
   --topbar-height: 60px;
   --drawer-width: 480px;
 
-  /* Standardized Corner Radii System */
+  /* ── Shape: 4 radii; the more it floats, the rounder it is ────────────── */
+  --radius-chip: 4px;
+  --radius-control: 8px;
+  --radius-panel: 12px;
   --radius-0: 0px;
   --radius-2: 2px;
   --radius-4: 4px;
@@ -110,12 +150,25 @@
   --radius-16: 16px;
   --radius-24: 24px;
   --radius-xs: 2px;
-  --radius-sm: 4px;              /* Small badges, chips, code spans */
-  --radius-md: 6px;              /* Buttons, inputs, dropdown items, table rows */
-  --radius-lg: 8px;              /* Cards, popovers, menus, containers */
-  --radius-xl: 12px;             /* Modals, slide-over dialogs */
-  --radius-card: 8px;            /* Standardized card radius */
-  --radius-full: 9999px;         /* Avatars, circular indicators */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-card: 8px;
+  --radius-full: 9999px;
+
+  /* ── Elevation: 3 levels ──────────────────────────────────────────────── */
+  --elev-flat: 0 0 0 1px var(--graphite-14);
+  --elev-raised: 0 1px 2px rgba(34, 40, 43, 0.10), 0 6px 16px rgba(34, 40, 43, 0.10);
+  --elev-overlay: 0 12px 40px rgba(34, 40, 43, 0.22);
+
+  /* ── Layers ───────────────────────────────────────────────────────────── */
+  --z-base: 0;
+  --z-drawing-ui: 10;
+  --z-rail: 20;
+  --z-popover: 30;
+  --z-sheet: 40;
+  --z-toast: 50;
 
   /* Spacing Tokens (figma-designer GAP scope) */
   --spacing-0: 0px;
@@ -161,6 +214,7 @@ html, body, #root {
   width: 100%;
   overflow: hidden;
   font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   background-color: var(--bg);
   color: var(--text-main);
   -webkit-font-smoothing: antialiased;
@@ -169,12 +223,12 @@ html, body, #root {
 
 /* Impeccable Browser Surface Enhancements */
 ::selection {
-  background: rgba(217, 119, 6, 0.2);
-  color: #18181B;
+  background: rgba(29, 95, 166, 0.18);
+  color: var(--graphite);
 }
 
 :focus-visible {
-  outline: 2px solid var(--amber);
+  outline: 2px solid var(--blueline);
   outline-offset: 2px;
 }
 
@@ -202,6 +256,12 @@ button, input, select, textarea, a, .touch-target {
   font-family: inherit;
 }
 
+/* Condensed "title-block" lettering for sheet numbers, pin numbers and titles */
+.type-condensed {
+  font-stretch: var(--font-stretch-condensed);
+  font-variation-settings: 'wdth' 75;
+}
+
 /* Headings & Eyebrows */
 h1, h2, h3, h4, h5, h6 {
   color: var(--ink);
@@ -210,7 +270,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .eyebrow {
-  font-size: 11px;
+  font-size: var(--text-12);
   font-weight: 500;
   letter-spacing: 0.01em;
   color: var(--text-muted);
@@ -264,7 +324,7 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid var(--amber, #D97706);
+  outline: 2px solid var(--blueline);
   outline-offset: 2px;
 }
 
@@ -280,31 +340,31 @@ button:disabled {
 
 /* Type 1: Primary Button */
 .btn-primary {
-  background-color: var(--amber, #D97706);
-  color: #FFFFFF;
-  border-color: #B45309;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  background-color: var(--hivis);
+  color: var(--graphite);
+  border-color: rgba(34, 40, 43, 0.18);
+  font-weight: 650;
+  box-shadow: 0 1px 2px rgba(34, 40, 43, 0.10);
 }
 .btn-primary:hover:not(:disabled) {
-  background-color: var(--amber-hover, #B45309);
-  border-color: #92400E;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.12);
-  transform: translateY(-1px);
+  background-color: var(--hivis-hover);
+  border-color: rgba(34, 40, 43, 0.18);
 }
 .btn-primary:active:not(:disabled) {
+  background-color: var(--hivis-press);
   transform: scale(0.98);
 }
 
 /* Type 2: Secondary Button */
 .btn-secondary {
   background-color: #FFFFFF;
-  color: var(--ink, #18181B);
-  border: 1px solid var(--border, #DCD5C8);
+  color: var(--ink, var(--graphite));
+  border: 1px solid var(--border, var(--graphite-14));
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 .btn-secondary:hover:not(:disabled) {
-  background-color: var(--surface-hover, #F2EFE9);
-  border-color: #B5AEA0;
+  background-color: var(--surface-hover, var(--surface-hover));
+  border-color: var(--graphite-45);
 }
 .btn-secondary:active:not(:disabled) {
   transform: scale(0.98);
@@ -314,13 +374,13 @@ button:disabled {
 .btn-ghost,
 .btn-tertiary {
   background-color: transparent;
-  color: var(--text-secondary, #3F3F46);
+  color: var(--text-secondary, var(--graphite-80));
   border: 1px solid transparent;
 }
 .btn-ghost:hover:not(:disabled),
 .btn-tertiary:hover:not(:disabled) {
-  background-color: var(--surface-hover, #F2EFE9);
-  color: var(--ink, #18181B);
+  background-color: var(--surface-hover, var(--surface-hover));
+  color: var(--ink, var(--graphite));
 }
 .btn-ghost:active:not(:disabled),
 .btn-tertiary:active:not(:disabled) {
@@ -330,7 +390,7 @@ button:disabled {
 /* Type 4: Error Button */
 .btn-error,
 .btn-crimson {
-  background-color: var(--crimson, #DC2626);
+  background-color: var(--crimson, var(--redline));
   color: #FFFFFF;
   border-color: #B91C1C;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
@@ -347,25 +407,25 @@ button:disabled {
 
 /* Type 5: Warning Button */
 .btn-warning {
-  background-color: #D97706;
+  background-color: var(--amber);
   color: #FFFFFF;
-  border-color: #B45309;
+  border-color: var(--hivis-ink);
 }
 .btn-warning:hover:not(:disabled) {
-  background-color: #B45309;
+  background-color: var(--hivis-ink);
 }
 .btn-warning:active:not(:disabled) {
   transform: scale(0.98);
 }
 
 .btn-dark {
-  background-color: var(--ink, #18181B);
+  background-color: var(--ink, var(--graphite));
   color: #FFFFFF;
   border-color: #09090B;
 }
 
 .btn-dark:hover:not(:disabled) {
-  background-color: var(--ink-subtle, #27272A);
+  background-color: var(--ink-subtle, var(--ink-subtle));
 }
 
 .btn-icon {
@@ -379,15 +439,15 @@ button:disabled {
   justify-content: center;
   background: transparent;
   border: 1px solid transparent;
-  color: var(--text-secondary, #3F3F46);
+  color: var(--text-secondary, var(--graphite-80));
   cursor: pointer;
   transition: background-color var(--duration-interactive, 300ms) var(--ease-base, cubic-bezier(0.22, 1, 0.36, 1)),
               color var(--duration-interactive, 300ms) var(--ease-base, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .btn-icon:hover:not(:disabled) {
-  background-color: var(--surface-hover, #F2EFE9);
-  color: var(--ink, #18181B);
+  background-color: var(--surface-hover, var(--surface-hover));
+  color: var(--ink, var(--graphite));
 }
 
 .btn-icon:active:not(:disabled) {
@@ -403,7 +463,7 @@ button:disabled {
   gap: 5px;
   padding: 3px 8px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: var(--text-12);
   font-weight: 500;
   line-height: 1.2;
   white-space: nowrap;
@@ -412,7 +472,7 @@ button:disabled {
 .chip-mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 11px;
+  font-size: var(--text-12);
   padding: 2px 6px;
   border-radius: var(--radius-sm);
   background: var(--surface-muted);
@@ -441,7 +501,7 @@ button:disabled {
 
 .chip-priority-low {
   background: #F4F4F5;
-  color: #52525B;
+  color: var(--graphite-60);
   border: 1px solid #E4E4E7;
 }
 
@@ -479,7 +539,7 @@ button:disabled {
   height: 28px;
   border-radius: 6px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-12);
   font-weight: 700;
   color: #FFFFFF;
   letter-spacing: 0.04em;
@@ -490,7 +550,7 @@ button:disabled {
 .trade-stamp-badge.sm {
   width: 22px;
   height: 22px;
-  font-size: 10px;
+  font-size: var(--text-12);
   border-radius: 4px;
 }
 
@@ -642,41 +702,41 @@ button:disabled {
   min-height: 38px;
   padding: 0 14px;
   border-radius: var(--radius-md, 6px);
-  border: 1px solid var(--border, #DCD5C8);
+  border: 1px solid var(--border, var(--graphite-14));
   background: #FFFFFF;
   font-size: 14px;
   font-weight: 500;
-  color: var(--text-main, #18181B);
+  color: var(--text-main, var(--graphite));
   outline: none;
   transition: border-color var(--duration-interactive, 300ms) var(--ease-base, cubic-bezier(0.22, 1, 0.36, 1)),
               box-shadow var(--duration-interactive, 300ms) var(--ease-base, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .input-field:hover {
-  border-color: #B5AEA0;
+  border-color: var(--graphite-45);
 }
 
 .input-field::placeholder,
 .textarea-field::placeholder {
-  color: #71717A;
+  color: var(--graphite-45);
   opacity: 1;
 }
 
 .input-field:focus {
-  border-color: var(--amber, #D97706);
-  outline: 2px solid var(--amber, #D97706);
+  border-color: var(--amber);
+  outline: 2px solid var(--amber);
   outline-offset: 2px;
 }
 
 .input-field.is-error,
 .input-field[aria-invalid="true"] {
-  border-color: var(--crimson, #DC2626) !important;
-  outline-color: var(--crimson, #DC2626) !important;
+  border-color: var(--crimson, var(--redline)) !important;
+  outline-color: var(--crimson, var(--redline)) !important;
 }
 
 .input-field:disabled {
-  background-color: var(--surface-muted, #F7F5F0);
-  color: var(--text-muted, #71717A);
+  background-color: var(--surface-muted, var(--surface-muted));
+  color: var(--text-muted, var(--graphite-45));
   cursor: not-allowed;
   opacity: 0.6;
 }
@@ -685,11 +745,11 @@ button:disabled {
   width: 100%;
   padding: 12px 14px;
   border-radius: var(--radius-md, 6px);
-  border: 1px solid var(--border, #DCD5C8);
+  border: 1px solid var(--border, var(--graphite-14));
   background: #FFFFFF;
   font-size: 14px;
   font-weight: 500;
-  color: var(--text-main, #18181B);
+  color: var(--text-main, var(--graphite));
   outline: none;
   font-family: var(--font-sans);
   resize: vertical;
@@ -699,12 +759,12 @@ button:disabled {
 }
 
 .textarea-field:hover {
-  border-color: #B5AEA0;
+  border-color: var(--graphite-45);
 }
 
 .textarea-field:focus {
-  border-color: var(--amber, #D97706);
-  outline: 2px solid var(--amber, #D97706);
+  border-color: var(--amber);
+  outline: 2px solid var(--amber);
   outline-offset: 2px;
 }
 
@@ -840,7 +900,7 @@ button:disabled {
   background: #FFFFFF;
   border-radius: var(--radius-12, 12px);
   box-shadow: var(--shadow-lg);
-  border: 1px solid var(--border, #DCD5C8);
+  border: 1px solid var(--border, var(--graphite-14));
   width: 100%;
   max-width: 580px;
   max-height: 90vh;
@@ -872,7 +932,7 @@ button:disabled {
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #B5AEA0;
+  background: var(--graphite-45);
 }
 
 /* Responsive Rules */
@@ -974,7 +1034,7 @@ button:disabled {
   gap: 4px;
   padding: 2px 8px;
   border-radius: var(--radius-full);
-  font-size: 11px;
+  font-size: var(--text-12);
   font-weight: 700;
   border: 1px solid transparent;
 }
@@ -1006,7 +1066,7 @@ button:disabled {
 }
 
 .required-asterisk {
-  color: var(--crimson, #DC2626);
+  color: var(--crimson, var(--redline));
   margin-left: 3px;
   font-weight: 700;
 }

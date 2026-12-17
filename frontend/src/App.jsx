@@ -513,7 +513,7 @@ export default function App() {
       actorCompany: company || currentUser?.company || 'Apex Construction GC',
       time: 'Just now',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      color: cat === 'Projects' ? '#2563EB' : cat === 'Blueprints' ? '#7C3AED' : cat === 'Assignments' ? '#D97706' : cat === 'Team' ? '#16A34A' : '#059669',
+      color: cat === 'Projects' ? '#2563EB' : cat === 'Blueprints' ? '#7C3AED' : cat === 'Assignments' ? 'var(--amber)' : cat === 'Team' ? '#16A34A' : '#059669',
       bg: cat === 'Projects' ? '#DBEAFE' : cat === 'Blueprints' ? '#EDE9FE' : cat === 'Assignments' ? '#FEF3C7' : cat === 'Team' ? '#DCFCE7' : '#D1FAE5'
     };
     setAuditLogs(prev => [newLog, ...prev]);
@@ -546,8 +546,16 @@ export default function App() {
 
   // Real-time WebSocket event listener for audit logs & live updates
   useEffect(() => {
+    if (!isAuthenticated || authInitializing) return;
     const socket = getSocket();
     if (!socket) return;
+
+    // Project-scoped broadcasts (pins, photos, comments) go to the project's room.
+    const joinActiveProject = () => {
+      if (activeProject?.id) socket.emit('join:project', activeProject.id);
+    };
+    joinActiveProject();
+    socket.on('connect', joinActiveProject);
 
     const handleAuditLogSocket = (newLog) => {
       setAuditLogs(prev => {
@@ -688,8 +696,10 @@ export default function App() {
       socket.off('photo:added', handlePhotoAdded);
       socket.off('comment:added', handleCommentAdded);
       socket.off('rbac:updated', handleRbacUpdated);
+      socket.off('connect', joinActiveProject);
+      if (activeProject?.id) socket.emit('leave:project', activeProject.id);
     };
-  }, [addAuditLog, activeProject?.id]);
+  }, [addAuditLog, activeProject?.id, isAuthenticated, authInitializing]);
 
   const handleSheetsUploaded = (uploadedList) => {
     if (!uploadedList || uploadedList.length === 0) return;
@@ -1457,7 +1467,15 @@ export default function App() {
     return (
       <Suspense fallback={<PageLoader />}>
         <LandingPage
-          onLaunchWorkspace={() => { _handleLoginUser(DEMO_USER); }}
+          onLaunchWorkspace={async () => {
+            try {
+              await api.startDemoSession();
+              _handleLoginUser(DEMO_USER);
+            } catch (_) {
+              window.alert('The live demo is not available right now. Please sign in with your account.');
+              setPublicView('login');
+            }
+          }}
           onOpenLogin={() => setPublicView('login')}
           onLegalPage={(page) => setLegalPage(page)}
         />

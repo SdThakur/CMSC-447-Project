@@ -6,6 +6,7 @@ routers/documents.py — Construction Document Management & Database/Cloud Stora
   GET    /api/documents/:id/file   (Authenticated stream/download of document file)
 """
 import io
+import logging
 import re
 import urllib.request
 import uuid
@@ -25,7 +26,10 @@ from ..services.storage import (
     persist_local_upload,
     upload_to_supabase_storage,
 )
+from ..services.file_signing import server_download_url
 from ..sio import sio
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["documents"])
 
@@ -62,7 +66,7 @@ def _require_doc_access(user: dict, doc: dict) -> None:
     if pid:
         if not can_user_access_project(user, str(pid)):
             raise HTTPException(403, "Access forbidden for this document.")
-    elif user.get("role") not in ("admin", "owner"):
+    elif user.get("role") not in ("admin", "owner") or user.get("is_demo"):
         raise HTTPException(403, "Access forbidden for this document.")
 
 
@@ -94,7 +98,7 @@ def list_documents(
         docs = [
             d for d in docs
             if (d.get("project_id") and can_user_access_project(current_user, str(d["project_id"])))
-            or (not d.get("project_id") and role in ("admin", "owner"))
+            or (not d.get("project_id") and role in ("admin", "owner") and not current_user.get("is_demo"))
         ]
 
     return [_decorate_doc(d) for d in docs]
@@ -273,9 +277,10 @@ def download_document(
         )
 
     remote_url = doc.get("file_url")
-    if isinstance(remote_url, str) and remote_url.startswith(("http://", "https://")):
+    fetch_url = server_download_url(remote_url) if isinstance(remote_url, str) else None
+    if fetch_url:
         try:
-            with urllib.request.urlopen(remote_url, timeout=20) as resp:
+            with urllib.request.urlopen(fetch_url, timeout=20) as resp:
                 data = resp.read()
                 resp_ct = resp.headers.get("Content-Type") or media_type
             return StreamingResponse(
@@ -283,7 +288,8 @@ def download_document(
                 media_type=resp_ct,
                 headers={"Content-Disposition": f'{disposition}; filename="{safe_fname}"'},
             )
-        except Exception as exc:
-            raise HTTPException(502, f"Unable to retrieve document file from storage: {exc}")
+        except Exception:
+            logger.exception("Document %s download from storage failed", doc_id)
+            raise HTTPException(502, "Unable to retrieve document file from storage.")
 
     raise HTTPException(404, "Document file not found on server")

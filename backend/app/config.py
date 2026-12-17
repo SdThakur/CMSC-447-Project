@@ -29,8 +29,17 @@ class Settings:
     )
 
     # Auth
-    JWT_SECRET: str = os.getenv("JWT_SECRET", "punchlist-pro-secret-key-2026")
+    JWT_SECRET: str = os.getenv("JWT_SECRET", "")
     JWT_EXPIRES_DAYS: int = 7
+
+    # Short-lived signed links for uploaded files (blueprints, photos, documents).
+    FILE_URL_TTL_SECONDS: int = int(os.getenv("FILE_URL_TTL_SECONDS", "21600"))
+
+    # Public "Launch Demo": off unless explicitly enabled. Demo sessions are read-only
+    # and limited to DEMO_PROJECT_ID.
+    DEMO_MODE_ENABLED: bool = os.getenv("DEMO_MODE_ENABLED", "false").lower() == "true"
+    DEMO_PROJECT_ID: str = os.getenv("DEMO_PROJECT_ID", "").strip()
+    DEMO_USER_EMAIL: str = "demo@punchlistpro.demo"
 
     # CORS
     CORS_ORIGIN: str = os.getenv(
@@ -95,3 +104,47 @@ class Settings:
         return f"sqlite:///{db_path.resolve()}"
 
 settings = Settings()
+
+
+# ---------------------------------------------------------------------------
+# JWT secret policy
+# ---------------------------------------------------------------------------
+# Secrets that have shipped in this repository (code or .env.example files) and
+# must never be accepted, because anyone can read them and mint tokens.
+KNOWN_PUBLIC_SECRETS = {
+    "punchlist-pro-secret-key-2026",
+    "punchlist-pro-secret-key-change-in-production",
+    "punchlist-pro-secret-key-super-secure-2026",
+    "change-me-in-production",
+    "local-preview-secret",
+}
+MIN_SECRET_LENGTH = 32
+
+
+def is_production() -> bool:
+    return bool(os.getenv("VERCEL")) or settings.PYTHON_ENV.lower() == "production"
+
+
+def _resolve_jwt_secret() -> str:
+    secret = settings.JWT_SECRET.strip()
+    weak = (not secret) or secret in KNOWN_PUBLIC_SECRETS or len(secret) < MIN_SECRET_LENGTH
+    if not weak:
+        return secret
+    if is_production():
+        raise RuntimeError(
+            "JWT_SECRET is missing, too short, or a publicly known default. "
+            f"Set a random value of at least {MIN_SECRET_LENGTH} characters in the "
+            "deployment environment (e.g. `python -c \"import secrets; print(secrets.token_urlsafe(48))\"`)."
+        )
+    import secrets as _secrets
+    import warnings
+    warnings.warn(
+        "JWT_SECRET is not set to a strong value; using a random per-process development "
+        "secret. Sessions will not survive a server restart.",
+        RuntimeWarning,
+        stacklevel=2,
+    )
+    return _secrets.token_urlsafe(48)
+
+
+settings.JWT_SECRET = _resolve_jwt_secret()

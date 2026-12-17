@@ -5,7 +5,7 @@ routers/rbac.py — Dynamic Role-Based Access Control (RBAC) Matrix endpoints:
   POST /api/rbac/permissions/reset (Admin-only restore of canonical defaults)
 """
 import json
-from typing import Any, List, Optional
+from typing import Any, List
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel

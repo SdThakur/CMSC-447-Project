@@ -6,14 +6,14 @@
 import { ROLE_PERMISSIONS } from './rbac';
 
 export const TRADES = {
-  MP: { code: 'MP', name: 'Mechanical / Plumbing', color: '#0284C7', bg: '#E0F2FE', text: '#0369A1' },
+  MP: { code: 'MP', name: 'Mechanical / Plumbing', color: '#0369A1', bg: '#E0F2FE', text: '#0369A1' },
   AC: { code: 'AC', name: 'Architectural / Finishes', color: '#4F46E5', bg: '#EEF2FF', text: '#3730A3' },
-  EL: { code: 'EL', name: 'Electrical Systems', color: '#D97706', bg: '#FEF3C7', text: '#B45309' },
-  FP: { code: 'FP', name: 'Fire Protection & Suppression', color: '#DC2626', bg: '#FEE2E2', text: '#991B1B' },
+  EL: { code: 'EL', name: 'Electrical Systems', color: '#A16207', bg: '#FEF6DC', text: '#854D0E' },
+  FP: { code: 'FP', name: 'Fire Protection & Suppression', color: '#B91C1C', bg: '#FEE2E2', text: '#991B1B' },
   ST: { code: 'ST', name: 'Structural Framing', color: '#7C3AED', bg: '#EDE9FE', text: '#5B21B6' },
-  GL: { code: 'GL', name: 'Glazing & Curtainwall', color: '#0D9488', bg: '#CCFBF1', text: '#115E59' },
-  DW: { code: 'DW', name: 'Drywall & Partitions', color: '#EA580C', bg: '#FFEDD5', text: '#9A3412' },
-  FL: { code: 'FL', name: 'Flooring & Screed', color: '#16A34A', bg: '#DCFCE7', text: '#166534' }
+  GL: { code: 'GL', name: 'Glazing & Curtainwall', color: '#0F766E', bg: '#CCFBF1', text: '#115E59' },
+  DW: { code: 'DW', name: 'Drywall & Partitions', color: '#C2410C', bg: '#FFEDD5', text: '#9A3412' },
+  FL: { code: 'FL', name: 'Flooring & Screed', color: '#15803D', bg: '#DCFCE7', text: '#166534' }
 };
 
 export const PROJECTS = [

@@ -10,15 +10,12 @@ We use synchronous SQLAlchemy (not async) for simplicity and compatibility with
 python-socketio's event handlers and FastAPI's synchronous route handlers.
 """
 import os
-import json
 import uuid
 from decimal import Decimal
 from pathlib import Path
 from datetime import datetime, date, timezone
-from contextlib import contextmanager
 
 from sqlalchemy import create_engine, text, event
-from sqlalchemy.orm import sessionmaker, Session
 from sqlalchemy.pool import NullPool
 
 from .config import settings
@@ -75,24 +72,6 @@ def _make_engine():
 
 
 engine = _make_engine()
-SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
-from sqlalchemy.orm import declarative_base
-Base = declarative_base()
-
-
-@contextmanager
-def get_db():
-    """Yield a SQLAlchemy Session; auto-commit on success, rollback on error."""
-    db: Session = SessionLocal()
-    try:
-        yield db
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
-
 
 # ---------------------------------------------------------------------------
 # Schema initialisation
@@ -683,7 +662,7 @@ _db_initialized = False
 
 def init_db():
     """Create tables if they don't exist and apply incremental schema/index migrations."""
-    global engine, SessionLocal, _db_initialized
+    global engine, _db_initialized
     if _db_initialized:
         return
     try:
@@ -800,7 +779,6 @@ def init_db():
             db_path.parent.mkdir(parents=True, exist_ok=True)
             sqlite_url = f"sqlite:///{db_path.resolve()}"
             engine = create_engine(sqlite_url, connect_args={"check_same_thread": False})
-            SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
             with engine.connect() as conn:
                 for stmt in _sqlite_schema_sql().split(";"):
                     s = stmt.strip()
@@ -873,16 +851,6 @@ def execute_write(sql: str, params: dict | None = None) -> int:
             result = conn.execute(text(sql), params or {})
             conn.commit()
             return result.rowcount
-    return _run_with_pool_retry(_op)
-
-
-def execute_write_many(statements: list[tuple[str, dict]]):
-    """Execute multiple write statements in a single transaction."""
-    def _op():
-        with engine.connect() as conn:
-            for sql, params in statements:
-                conn.execute(text(sql), params or {})
-            conn.commit()
     return _run_with_pool_retry(_op)
 
 

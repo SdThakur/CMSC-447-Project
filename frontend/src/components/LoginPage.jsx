@@ -33,7 +33,10 @@ export default function LoginPage({ onLogin, onLegalPage, onBackToLanding }) {
         if (saved) {
           const parsed = JSON.parse(saved);
           if (parsed.email) setEmail(parsed.email);
-          if (parsed.password) setPassword(parsed.password);
+          // Older versions stored the password in plain text: remove it.
+          if (parsed.password) {
+            localStorage.setItem('punchlist_saved_creds', JSON.stringify({ email: parsed.email || '' }));
+          }
         }
       }
     } catch (_) {}
@@ -58,14 +61,12 @@ export default function LoginPage({ onLogin, onLegalPage, onBackToLanding }) {
       const { api } = await import('../services/api');
       const { user } = await api.login(email.trim(), password);
 
-      // Handle Save Password preference
+      // "Remember me" keeps the email only. Passwords are never stored by the app;
+      // the browser's own password manager can offer to save them.
       try {
         if (savePassword) {
           localStorage.setItem('punchlist_save_creds', 'true');
-          localStorage.setItem('punchlist_saved_creds', JSON.stringify({
-            email: email.trim(),
-            password: password
-          }));
+          localStorage.setItem('punchlist_saved_creds', JSON.stringify({ email: email.trim() }));
         } else {
           localStorage.removeItem('punchlist_save_creds');
           localStorage.removeItem('punchlist_saved_creds');
@@ -212,7 +213,7 @@ export default function LoginPage({ onLogin, onLegalPage, onBackToLanding }) {
                   onChange={(e) => setSavePassword(e.target.checked)}
                   className="login-remember-checkbox"
                 />
-                <span>Save password</span>
+                <span>Remember me</span>
               </label>
 
               <a

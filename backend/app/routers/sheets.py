@@ -10,23 +10,20 @@ routers/sheets.py — Blueprint sheet management:
   POST /api/sheets/:id/versions              (new revision upload)
   GET  /api/sheet-versions/:id/pdf
 """
-import json
 import logging
 import uuid
-import os
-import urllib.request
-import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
-from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, RedirectResponse
 
 from ..auth import get_current_user
-from ..database import execute_query, execute_one, execute_write, add_audit_log, settings
+from ..database import execute_query, execute_one, execute_write, add_audit_log
 from ..permissions import can_user_access_project, has_permission
 from ..services.storage import get_writable_uploads_dir, persist_local_upload, upload_to_supabase_storage
+from ..services.file_signing import local_path_for_ref, ref_for_url, server_download_url
 from ..sio import sio
 
 logger = logging.getLogger(__name__)
@@ -124,12 +121,7 @@ def serve_sheet_pdf(sheet_id: str, current_user: dict = Depends(get_current_user
         raise HTTPException(404, "Sheet not found")
     if not can_user_access_project(current_user, str(sheet["project_id"])):
         raise HTTPException(403, "Forbidden")
-    fp = sheet.get("file_path")
-    if fp and str(fp).startswith(("http://", "https://")):
-        return RedirectResponse(url=str(fp), status_code=302)
-    if fp and Path(fp).exists():
-        return FileResponse(fp, media_type="application/pdf")
-    raise HTTPException(404, "No uploaded PDF file attached to this sheet")
+    return _serve_sheet_file(sheet.get("file_path"), "application/pdf", "No uploaded PDF file attached to this sheet")
 
 
 @router.get("/api/sheets/{sheet_id}/image")
@@ -139,13 +131,25 @@ def serve_sheet_image(sheet_id: str, current_user: dict = Depends(get_current_us
         raise HTTPException(404, "Sheet not found")
     if not can_user_access_project(current_user, str(sheet["project_id"])):
         raise HTTPException(403, "Forbidden")
-    ip = sheet.get("image_path") or sheet.get("image_url")
-    if ip and str(ip).startswith(("http://", "https://")):
-        return RedirectResponse(url=str(ip), status_code=302)
-    if ip and Path(ip).exists():
-        from fastapi.responses import FileResponse as FR
-        return FR(ip, headers={"Cache-Control": "public, max-age=86400"})
-    raise HTTPException(404, "No image file attached to this sheet.")
+    return _serve_sheet_file(sheet.get("image_path") or sheet.get("image_url"), None, "No image file attached to this sheet.")
+
+
+def _serve_sheet_file(stored: Optional[str], media_type: Optional[str], missing_detail: str):
+    """Serve a sheet file the caller is already authorized for (local disk or our storage bucket)."""
+    stored = str(stored) if stored else ""
+    if stored.startswith(("http://", "https://")):
+        target = server_download_url(stored)
+        if not target:
+            raise HTTPException(404, missing_detail)
+        return RedirectResponse(url=target, status_code=302, headers={"Cache-Control": "no-store"})
+    if stored.startswith("/uploads/"):
+        ref = ref_for_url(stored)
+        local = local_path_for_ref(ref[len("local:"):]) if ref else None
+        if local:
+            return FileResponse(str(local), media_type=media_type, headers={"Cache-Control": "private, max-age=600"})
+    elif stored and Path(stored).is_file():
+        return FileResponse(stored, media_type=media_type, headers={"Cache-Control": "private, max-age=600"})
+    raise HTTPException(404, missing_detail)
 
 
 # ---------------------------------------------------------------------------

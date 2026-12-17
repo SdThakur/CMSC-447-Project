@@ -79,12 +79,24 @@ export function getSocket() {
   }
   if (!socket) {
     socket = io(SOCKET_ORIGIN || window.location.origin, {
+      // The server refuses connections without a valid token (sent on every (re)connect).
+      auth: (cb) => {
+        getToken().then((token) => cb({ token })).catch(() => cb({}));
+      },
       transports: ['websocket', 'polling'],
       reconnectionAttempts: 10,
       reconnectionDelay: 1000
     });
   }
   return socket;
+}
+
+/** Close the socket so the next getSocket() connects with the current user's token. */
+export function resetSocket() {
+  if (socket) {
+    try { socket.disconnect(); } catch (_) {}
+    socket = null;
+  }
 }
 
 // Check network status
@@ -116,6 +128,12 @@ export function setToken(token) {
 /** Remove the legacy local token. */
 export function removeToken() {
   localStorage.removeItem(TOKEN_KEY);
+}
+
+/** Prefix API-relative paths ("/api/...") with VITE_API_URL when the API is on another origin. */
+export function resolveApiUrl(url) {
+  if (typeof url === 'string' && url.startsWith('/api/') && API_ORIGIN) return `${API_ORIGIN}${url}`;
+  return url;
 }
 
 // Authenticated fetch wrapper — attaches JWT to every request
@@ -226,7 +244,18 @@ export const api = {
     return await res.json();
   },
 
+  /** Start a read-only demo session (the server must have DEMO_MODE_ENABLED). */
+  async startDemoSession() {
+    const res = await fetch(`${BASE_URL}/auth/demo-session`, { method: 'POST' });
+    if (!res.ok) throw new Error('Demo is not available');
+    const { token } = await res.json();
+    if (!token) throw new Error('Demo is not available');
+    setToken(token);
+    return token;
+  },
+
   async logout() {
+    resetSocket();
     invalidateDirectoryCaches();
     invalidateProjectPhotosClientCache();
     removeToken();
@@ -259,12 +288,6 @@ export const api = {
     }
   },
 
-  async getProject(id) {
-    const res = await authFetch(`${BASE_URL}/projects/${id}`);
-    if (!res.ok) throw new Error('Project not found');
-    return await res.json();
-  },
-
   async createProject(payload) {
     const res = await authFetch(`${BASE_URL}/projects`, {
       method: 'POST',
@@ -275,16 +298,6 @@ export const api = {
     const created = await res.json();
     await localDb.projects.put(created);
     return created;
-  },
-
-  async updateProjectStatus(projectId, status) {
-    const res = await authFetch(`${BASE_URL}/projects/${projectId}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status })
-    });
-    if (!res.ok) throw new Error('Failed to update project status');
-    return await res.json();
   },
 
   async assignProjectGc(projectId, gcUserId) {
@@ -349,12 +362,6 @@ export const api = {
     }
   },
 
-  async getSheet(id) {
-    const res = await authFetch(`${BASE_URL}/sheets/${id}`);
-    if (!res.ok) throw new Error('Sheet not found');
-    return await res.json();
-  },
-
   async uploadDrawingSet(projectId, formData) {
     const token = await getToken();
     const res = await fetch(`${BASE_URL}/projects/${projectId}/sheets/upload`, {
@@ -413,31 +420,6 @@ export const api = {
     return await res.json();
   },
 
-  // PINS
-  async getPins(sheetId) {
-    try {
-      if (!navigator.onLine) {
-        return await localDb.pins.where('sheet_id').equals(sheetId).toArray();
-      }
-      const res = await authFetch(`${BASE_URL}/sheets/${sheetId}/pins`);
-      if (!res.ok) throw new Error('Failed to fetch pins');
-      const data = await res.json();
-      await localDb.pins.bulkPut(data);
-      return data;
-    } catch (err) {
-      console.warn('Falling back to local pins cache:', err);
-      return await localDb.pins.where('sheet_id').equals(sheetId).toArray();
-    }
-  },
-
-  async getCachedProjects() {
-    try {
-      return await localDb.projects.toArray();
-    } catch {
-      return [];
-    }
-  },
-
   async getCachedSheets(projectId) {
     try {
       return projectId
@@ -448,6 +430,7 @@ export const api = {
     }
   },
 
+  // PINS
   async getCachedProjectPins(projectId) {
     try {
       return projectId
@@ -545,10 +528,6 @@ export const api = {
     return created;
   },
 
-  async updatePinCoords(id, x_pct, y_pct) {
-    return this.updatePin(id, { x_pct, y_pct });
-  },
-
   async updatePin(id, payload) {
     if (!navigator.onLine) {
       const existing = await localDb.pins.get(id);
@@ -602,19 +581,6 @@ export const api = {
     const updated = await res.json();
     await localDb.pins.put(updated);
     return updated;
-  },
-
-  async deletePin(id) {
-    const res = await authFetch(`${BASE_URL}/pins/${id}`, { method: 'DELETE' });
-    if (!res.ok) throw new Error('Failed to delete pin');
-    try {
-      await localDb.pins.delete(id);
-      if (localDb.photos) {
-        await localDb.photos.where('pin_id').equals(id).delete();
-      }
-    } catch (_) {}
-    invalidateProjectPhotosClientCache();
-    return await res.json();
   },
 
   // COMPANIES & AUDIT LOGS
@@ -676,24 +642,6 @@ export const api = {
       throw new Error(err.error || 'Failed to delete company');
     }
     invalidateDirectoryCaches();
-    return await res.json();
-  },
-
-  async getContractorSubcontractors(contractorId) {
-    const res = await authFetch(`${BASE_URL}/companies/${contractorId}/subcontractors`);
-    if (!res.ok) throw new Error('Failed to fetch contractor subcontractors');
-    return await res.json();
-  },
-
-  async getProjectAuditLogs(projectId) {
-    const res = await authFetch(`${BASE_URL}/projects/${projectId}/audit-logs`);
-    if (!res.ok) throw new Error('Failed to fetch project audit logs');
-    return await res.json();
-  },
-
-  async getPinAuditLogs(pinId) {
-    const res = await authFetch(`${BASE_URL}/pins/${pinId}/audit-logs`);
-    if (!res.ok) throw new Error('Failed to fetch pin audit logs');
     return await res.json();
   },
 
@@ -798,49 +746,6 @@ export const api = {
   async getProjectComments(projectId) {
     const res = await authFetch(`${BASE_URL}/projects/${projectId}/comments`);
     if (!res.ok) throw new Error('Failed to fetch project comments');
-    return await res.json();
-  },
-
-  // MARKUPS
-  async getMarkups(sheetId) {
-    try {
-      if (!navigator.onLine) {
-        return await localDb.markups.where('sheet_id').equals(sheetId).toArray();
-      }
-      const res = await authFetch(`${BASE_URL}/sheets/${sheetId}/markups`);
-      if (!res.ok) throw new Error('Failed to fetch markups');
-      const data = await res.json();
-      await localDb.markups.bulkPut(data);
-      return data;
-    } catch (err) {
-      console.warn('Falling back to local markups cache:', err);
-      return await localDb.markups.where('sheet_id').equals(sheetId).toArray();
-    }
-  },
-
-  async saveMarkup(sheetId, payload) {
-    const res = await authFetch(`${BASE_URL}/sheets/${sheetId}/markups`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    if (!res.ok) throw new Error('Failed to save markup');
-    const created = await res.json();
-    await localDb.markups.put(created);
-    return created;
-  },
-
-  async deleteMarkup(id) {
-    const res = await authFetch(`${BASE_URL}/markups/${id}`, { method: 'DELETE' });
-    if (!res.ok) throw new Error('Failed to delete markup');
-    await localDb.markups.delete(id);
-    return await res.json();
-  },
-
-  // USERS
-  async getUsers() {
-    const res = await authFetch(`${BASE_URL}/users`);
-    if (!res.ok) throw new Error('Failed to fetch users');
     return await res.json();
   },
 
@@ -1095,20 +1000,6 @@ export const api = {
       const err = await res.json().catch(() => ({ detail: 'Failed to resend invitation' }));
       throw new Error(err.detail || err.error || 'Failed to resend invitation');
     }
-    return await res.json();
-  },
-
-  async updateTeamMember(userId, payload) {
-    const res = await authFetch(`${BASE_URL}/team/${userId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ detail: 'Failed to update member' }));
-      throw new Error(err.detail || err.error || 'Failed to update member');
-    }
-    invalidateDirectoryCaches();
     return await res.json();
   },
 
