@@ -9,6 +9,8 @@ vi.mock('../services/api', () => ({
     getTeam: vi.fn(),
     getCompanies: vi.fn(),
     addTeamMember: vi.fn(),
+    suspendTeamMember: vi.fn(),
+    deleteTeamMember: vi.fn(),
   },
 }));
 
@@ -119,5 +121,31 @@ describe('TeamPage Component — 6 Canonical Roles & Onboarding', () => {
     expect(cardEl).toBeInTheDocument();
     expect(scrollEl).toBeInTheDocument();
     expect(container.querySelectorAll('tbody tr')).toHaveLength(30);
+  });
+
+  it('asks before suspending, and suspends only after confirming', async () => {
+    api.suspendTeamMember.mockResolvedValue({ id: 'u2', status: 'suspended' });
+    render(<TeamPage currentUser={adminUser} projects={sampleProjects} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Suspend Bob GC' }));
+    const dialog = screen.getByRole('dialog', { name: 'Suspend Bob GC?' });
+    expect(api.suspendTeamMember).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(api.suspendTeamMember).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Suspend Bob GC' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Suspend account' }));
+    await waitFor(() => expect(api.suspendTeamMember).toHaveBeenCalledWith('u2'));
+    expect(dialog).not.toBeInTheDocument();
+  });
+
+  it('keeps a member in the list when removing them fails on the server', async () => {
+    api.deleteTeamMember.mockRejectedValue(new Error('Server said no'));
+    render(<TeamPage currentUser={adminUser} projects={sampleProjects} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Cara Arch' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove account' }));
+    await waitFor(() => expect(api.deleteTeamMember).toHaveBeenCalledWith('u3'));
+    expect(await screen.findByText('Server said no')).toBeInTheDocument();
+    expect(screen.getByText('Cara Arch')).toBeInTheDocument();
   });
 });

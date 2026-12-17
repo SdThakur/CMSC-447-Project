@@ -8,10 +8,15 @@ export function initialsOf(name = '') {
   return (first + last).toUpperCase();
 }
 
-/** Photo when there is one (and it loads); otherwise initials. */
+// Generated placeholder images (letters on a color) are drawn locally instead,
+// so no third-party request is made just to show someone's initials.
+const PLACEHOLDER_HOSTS = /(^|\/\/)(ui-avatars\.com|i\.pravatar\.cc|api\.dicebear\.com|robohash\.org|via\.placeholder\.com)/i;
+export const isPlaceholderAvatar = (src) => PLACEHOLDER_HOSTS.test(String(src || ''));
+
+/** Real photo when there is one (and it loads); otherwise initials. */
 export function Avatar({ src, name = '', size = 36, className, ...rest }) {
   const [failed, setFailed] = useState(false);
-  const showImage = src && !failed;
+  const showImage = src && !failed && !isPlaceholderAvatar(src);
   return (
     <span
       className={['ui-avatar', className].filter(Boolean).join(' ')}

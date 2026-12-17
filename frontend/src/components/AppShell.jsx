@@ -130,35 +130,39 @@ function Avatar({ user, size = 34 }) {
   );
 }
 
-function SyncBadge({ state, queuedCount, onToggle }) {
+/** Real sync state: offline, sending, changes waiting (tap to send), or all synced. */
+function SyncBadge({ state, queuedCount = 0, onToggle }) {
+  const waiting = Number(queuedCount) || 0;
+  const waitingText = `${waiting} waiting to sync`;
+  if (state === 'syncing') {
+    return (
+      <span className="sync-badge" data-state="syncing" role="status">
+        <RefreshCw size={12} className="sync-badge__spin" aria-hidden="true" />
+        <span className="sync-badge__text">Syncing…</span>
+      </span>
+    );
+  }
+  if (state === 'offline') {
+    return (
+      <span className="sync-badge" data-state="offline" role="status" title="Changes are saved on this device and sent when you reconnect.">
+        <WifiOff size={13} aria-hidden="true" />
+        <span className="sync-badge__text">{waiting > 0 ? `Offline · ${waiting} waiting` : 'Offline'}</span>
+      </span>
+    );
+  }
+  if (waiting > 0) {
+    return (
+      <button type="button" className="sync-badge" data-state="waiting" onClick={onToggle} title="Send waiting changes now" aria-label={`${waitingText}. Sync now`}>
+        <RefreshCw size={12} aria-hidden="true" />
+        <span className="sync-badge__text">{waitingText}</span>
+      </button>
+    );
+  }
   return (
-    <button
-      type="button"
-      className="sync-badge"
-      data-state={state}
-      onClick={onToggle}
-      title="Click to cycle offline sync state (demo)"
-      aria-live="polite"
-    >
-      {state === 'synced' && (
-        <>
-          <span className="sync-badge__dot" />
-          <span className="sync-badge__text">Synced</span>
-        </>
-      )}
-      {state === 'syncing' && (
-        <>
-          <RefreshCw size={12} className="sync-badge__spin" aria-hidden="true" />
-          <span className="sync-badge__text">Syncing…</span>
-        </>
-      )}
-      {state === 'offline' && (
-        <>
-          <WifiOff size={13} aria-hidden="true" />
-          <span className="sync-badge__text">Offline · {queuedCount} queued</span>
-        </>
-      )}
-    </button>
+    <span className="sync-badge" data-state="synced" role="status" title="All changes have reached the server.">
+      <span className="sync-badge__dot" aria-hidden="true" />
+      <span className="sync-badge__text">Synced</span>
+    </span>
   );
 }
 
@@ -719,7 +723,19 @@ export default function AppShell({
   initialNotifications = [],
   children
 }) {
-  const [isRailCollapsed, setIsRailCollapsed] = useState(true);
+  // Rail shows labels on wide screens (1280 px and up) until the user collapses it
+  const wideQuery = '(min-width: 1280px)';
+  const [isRailCollapsed, setIsRailCollapsed] = useState(
+    () => !(typeof window !== 'undefined' && window.matchMedia?.(wideQuery).matches)
+  );
+  const railTouched = useRef(false);
+  useEffect(() => {
+    const mq = typeof window !== 'undefined' ? window.matchMedia?.(wideQuery) : null;
+    if (!mq) return undefined;
+    const onChange = (e) => { if (!railTouched.current) setIsRailCollapsed(!e.matches); };
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
   const [notifications, setNotifications] = useState(initialNotifications);
 
   const shortcut = useMemo(getShortcutLabel, []);
@@ -753,7 +769,7 @@ export default function AppShell({
           <button
             type="button"
             className="btn-icon topbar__menu-btn"
-            onClick={() => setIsRailCollapsed((c) => !c)}
+            onClick={() => { railTouched.current = true; setIsRailCollapsed((c) => !c); }}
             title={isRailCollapsed ? 'Expand main menu' : 'Collapse main menu'}
             aria-label={isRailCollapsed ? 'Expand main menu' : 'Collapse main menu'}
             aria-expanded={!isRailCollapsed}
