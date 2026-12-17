@@ -142,6 +142,16 @@ _PRIVATE_USER_FIELDS = {"password_hash", "invitation_token", "invitation_expires
 
 
 # ---------------------------------------------------------------------------
+# GET /api/auth/demo-status  (public: lets the landing page decide whether to offer the demo)
+# ---------------------------------------------------------------------------
+
+@router.get("/demo-status")
+def demo_status():
+    """Report whether the read-only public demo can be started. Reveals nothing else."""
+    return {"enabled": bool(settings.DEMO_MODE_ENABLED and settings.DEMO_PROJECT_ID)}
+
+
+# ---------------------------------------------------------------------------
 # POST /api/auth/demo-session  (read-only public demo, off unless DEMO_MODE_ENABLED)
 # ---------------------------------------------------------------------------
 
