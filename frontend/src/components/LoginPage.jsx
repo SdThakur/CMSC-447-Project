@@ -1,18 +1,22 @@
-import React, { useState, useEffect } from 'react';
-import {
-  HardHat,
-  Lock,
-  Mail,
-  ShieldCheck,
-  ArrowRight,
-  Sparkles,
-  Info,
-  AlertCircle
-} from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, HardHat } from 'lucide-react';
+import { Button, Field, Input, Notice, Spinner } from '../ui';
 import './LoginPage.css';
 
+/** Turn what the server says into what the person should do next. */
+export function friendlyLoginError(message) {
+  const text = String(message || '').trim();
+  if (!text || /invalid email or password/i.test(text)) {
+    return 'Email or password doesn’t match. Check both and try again.';
+  }
+  if (/failed to fetch|network|load failed/i.test(text)) {
+    return 'Can’t reach the server. Check your connection and try again.';
+  }
+  return text;
+}
+
 // api is imported lazily inside handleSubmit so it doesn't block first paint
-export default function LoginPage({ onLogin, onLegalPage, onBackToLanding }) {
+export default function LoginPage({ onLogin, onLegalPage, onBackToLanding, notice = '' }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [savePassword, setSavePassword] = useState(() => {
@@ -24,8 +28,9 @@ export default function LoginPage({ onLogin, onLegalPage, onBackToLanding }) {
   });
   const [loading, setLoading] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [showReset, setShowReset] = useState(false);
 
-  // Prepopulate saved credentials if user previously checked "Save password"
+  // Prefill the remembered email
   useEffect(() => {
     try {
       if (localStorage.getItem('punchlist_save_creds') === 'true') {
@@ -42,22 +47,16 @@ export default function LoginPage({ onLogin, onLegalPage, onBackToLanding }) {
     } catch (_) {}
   }, []);
 
-  const handleInputChange = (field, val) => {
-    if (field === 'email') setEmail(val);
-    if (field === 'password') setPassword(val);
-  };
-
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
     if (!email.trim() || !password.trim()) {
-      setAuthError('Please enter your email and password.');
+      setAuthError('Enter your email and password to sign in.');
       return;
     }
     setLoading(true);
     setAuthError('');
 
     try {
-      // Lazy-import api so supabase + socket.io aren't on critical path
       const { api } = await import('../services/api');
       const { user } = await api.login(email.trim(), password);
 
@@ -75,218 +74,129 @@ export default function LoginPage({ onLogin, onLegalPage, onBackToLanding }) {
 
       onLogin({ email: email.trim(), role: user.role || 'admin', ...user });
     } catch (err) {
-      setAuthError(err.message || 'Sign in failed. Please check your credentials.');
+      setAuthError(friendlyLoginError(err?.message));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="login-page-container">
-      {/* ── Left Hero Panel (Architectural Amber & Ink) ── */}
-      <div className="login-hero-panel">
-        <div className="login-hero-grid" aria-hidden="true" />
-        <div className="login-hero-glow" aria-hidden="true" />
-
-        {/* Brand Header */}
-        <div className="login-brand-header">
-          <div className="login-brand-icon">
-            <HardHat size={26} color="#FFFFFF" strokeWidth={2.4} />
-          </div>
-          <div>
-            <div className="login-brand-title">
-              PunchList <span className="login-brand-highlight">PRO</span>
-            </div>
-            <div className="login-brand-badge">
-              Construction Management Software
-            </div>
-          </div>
+    <div className="login-page">
+      <aside className="login-aside" aria-hidden="true">
+        <div className="login-brand">
+          <span className="login-brand__logo"><HardHat size={18} /></span>
+          <span>PunchList Pro</span>
         </div>
+        <p className="login-aside__line type-condensed">
+          Mark defects on the drawing. Track every fix to sign-off.
+        </p>
+        <svg className="login-aside__sheet" viewBox="0 0 320 180" focusable="false">
+          <rect x="8" y="8" width="304" height="164" />
+          <line x1="120" y1="8" x2="120" y2="172" />
+          <line x1="8" y1="96" x2="120" y2="96" />
+          <line x1="220" y1="8" x2="220" y2="120" />
+          <circle className="is-pin" cx="70" cy="56" r="11" />
+          <circle className="is-pin" cx="182" cy="132" r="11" />
+          <circle className="is-closed" cx="268" cy="60" r="11" />
+        </svg>
+      </aside>
 
-        {/* Central Headline & Mission Statement */}
-        <div className="login-hero-content">
-          <div className="login-hero-pill">
-            <Sparkles size={13} />
-            Enterprise Field Operations
-          </div>
-
-          <h1 className="login-hero-headline">
-            Smarter <span className="login-brand-highlight">Punch</span>, <br />
-            Stronger <span className="login-brand-highlight">Buildings</span>.
-          </h1>
-
-          <p className="login-hero-desc">
-            Capture, track, and resolve architectural punch items with blueprint pins,
-            field photos, and real-time trade coordination in one unified system.
-          </p>
-        </div>
-
-        <div className="login-hero-spacer" aria-hidden="true" />
-      </div>
-
-      {/* ── Right Sign-in Panel ── */}
-      <main id="main-content" role="main" aria-label="Sign In" className="login-main-panel">
+      <main id="main-content" className="login-main" aria-labelledby="login-title">
         <div className="login-card">
-          <div className="login-card-header">
-            {onBackToLanding && (
-              <button
-                type="button"
-                onClick={onBackToLanding}
-                style={{
-                  alignSelf: 'flex-start',
-                  marginBottom: '12px',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  color: '#71717A',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  background: 'none',
-                  border: 'none',
-                  cursor: 'pointer',
-                  padding: 0
-                }}
-              >
-                ← Back to Overview
-              </button>
-            )}
-            <h2 className="login-card-title">
-              Welcome!
-            </h2>
-            <p className="login-card-subtitle">
-              Sign in with your authorized facility credentials
-            </p>
+          {onBackToLanding && (
+            <Button variant="link" size="sm" icon={<ArrowLeft size={16} aria-hidden="true" />} onClick={onBackToLanding} className="login-back">
+              Back
+            </Button>
+          )}
+
+          <div className="login-brand login-brand--compact" aria-hidden="true">
+            <span className="login-brand__logo"><HardHat size={18} /></span>
+            <span>PunchList Pro</span>
           </div>
 
-          {/* Sign In Form */}
-          <form onSubmit={handleSubmit} className="login-form">
-            <div className="login-field-group">
-              <label htmlFor="login-email" className="login-label">
-                Username / Email
-                <span className="required-asterisk" aria-hidden="true">*</span>
-              </label>
-              <div className="login-input-wrap">
-                <Mail size={16} className="login-input-icon" aria-hidden="true" />
-                <input
-                  id="login-email"
-                  name="email"
-                  type="text"
-                  autoComplete="username"
-                  className="input-field login-input"
-                  value={email}
-                  onChange={(e) => handleInputChange('email', e.target.value)}
-                  placeholder="Enter your username or email"
-                  required
-                />
-              </div>
-            </div>
+          <h1 id="login-title" className="login-title">Sign in</h1>
+          <p className="login-subtitle">Use the account your project admin set up for you.</p>
 
-            <div className="login-field-group">
-              <label htmlFor="login-password" className="login-label">
-                Password
-                <span className="required-asterisk" aria-hidden="true">*</span>
-              </label>
-              <div className="login-input-wrap">
-                <Lock size={16} className="login-input-icon" aria-hidden="true" />
-                <input
-                  id="login-password"
-                  name="password"
-                  type="password"
-                  autoComplete="current-password"
-                  className="input-field login-input"
-                  value={password}
-                  onChange={(e) => handleInputChange('password', e.target.value)}
-                  placeholder="Enter your password"
-                  required
-                />
-              </div>
-            </div>
+          {notice && <Notice tone="info" className="login-notice">{notice}</Notice>}
 
-            {/* Remember Me & Assistance Row */}
-            <div className="login-options-row">
-              <label htmlFor="save-password-toggle" className="login-remember-label">
+          <form onSubmit={handleSubmit} className="login-form" noValidate>
+            <Field label="Email or username" required>
+              <Input
+                id="login-email"
+                name="email"
+                type="text"
+                inputMode="email"
+                autoComplete="username"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="name@company.com"
+              />
+            </Field>
+
+            <Field label="Password" required>
+              <Input
+                id="login-password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </Field>
+
+            <div className="login-options">
+              <label className="login-remember">
                 <input
                   id="save-password-toggle"
                   name="savePassword"
                   type="checkbox"
                   checked={savePassword}
                   onChange={(e) => setSavePassword(e.target.checked)}
-                  className="login-remember-checkbox"
                 />
                 <span>Remember me</span>
               </label>
-
-              <a
-                href="#forgot"
-                onClick={(e) => {
-                  e.preventDefault();
-                  alert('Password assistance: Accounts are provisioned by project administrators. If you forgot your password or need an activation link, please contact your facility admin or superintendent.');
-                }}
-                className="login-forgot-link"
+              <Button
+                variant="link"
+                size="sm"
+                aria-expanded={showReset}
+                aria-controls="login-reset-help"
+                onClick={() => setShowReset((v) => !v)}
               >
                 Forgot password?
-              </a>
+              </Button>
             </div>
 
-            {/* Inline Auth Error Banner */}
+            <div id="login-reset-help" role="status" aria-live="polite">
+              {showReset && (
+                <Notice tone="info">
+                  Your project admin resets passwords. Ask them to send you a new sign-in link.
+                </Notice>
+              )}
+            </div>
+
             {authError && (
-              <div role="alert" aria-live="assertive" className="login-error-banner">
-                <AlertCircle size={15} className="login-error-icon" aria-hidden="true" />
-                <span>{authError}</span>
-              </div>
+              <div role="alert" className="login-error">{authError}</div>
             )}
 
-            {/* Submit Button */}
-            <button
-              type="submit"
-              disabled={loading}
-              className="btn btn-primary login-submit-btn"
-            >
-              {loading ? (
-                <>
-                  <span className="spin-icon" aria-hidden="true" />
-                  <span>Connecting to Field Ops…</span>
-                </>
-              ) : (
-                <>
-                  <span>Log In</span>
-                  <ArrowRight size={16} aria-hidden="true" />
-                </>
-              )}
-            </button>
+            <Button type="submit" variant="primary" size="lg" block disabled={loading}>
+              {loading ? <><Spinner size={16} label="Signing in" /> Signing in…</> : 'Sign in'}
+            </Button>
           </form>
 
-          {/* Administrator Managed Notice */}
-          <div className="login-managed-notice">
-            <Info size={14} className="login-managed-icon" aria-hidden="true" />
-            <span>
-              Personnel accounts are provisioned exclusively by project administrators.
-              Need access? Request an invite from your superintendent.
-            </span>
-          </div>
-
-          {/* SOC 2 / Security Notice */}
-          <div className="login-trust-line">
-            <ShieldCheck size={20} color="#16A34A" style={{ flexShrink: 0 }} aria-hidden="true" />
-            <span>
-              When finished with field operations, please <strong>log out</strong> and close your session.
-            </span>
-          </div>
-
-          {/* UMBC Policy & Compliance Notice */}
-          <div className="login-compliance-footer">
-            <p>
-              <strong>Important:</strong> Usage of UMBC computing resources is governed by the{' '}
-              <a
-                href="https://my.umbc.edu/go/responsible-computing"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                UMBC Policy for Responsible Computing
-              </a>{' '}
-              and compliance requirements.
-            </p>
-          </div>
+          <p className="login-policy">
+            Use of UMBC computing resources is governed by the{' '}
+            <a href="https://my.umbc.edu/go/responsible-computing" target="_blank" rel="noopener noreferrer">
+              UMBC Policy for Responsible Computing
+            </a>.
+            {onLegalPage && (
+              <>
+                {' '}See our{' '}
+                <button type="button" className="login-inline-link" onClick={() => onLegalPage('privacy')}>privacy policy</button>
+                {' '}and{' '}
+                <button type="button" className="login-inline-link" onClick={() => onLegalPage('terms')}>terms</button>.
+              </>
+            )}
+          </p>
         </div>
       </main>
     </div>
