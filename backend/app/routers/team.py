@@ -15,8 +15,8 @@ import secrets
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, EmailStr
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 
 from ..auth import get_current_user, hash_password, sanitize_avatar_url, invalidate_team_and_lookup_caches
 from ..database import execute_query, execute_one, execute_write, add_audit_log, settings
@@ -320,7 +320,7 @@ async def add_team_member(
         user_name=current_user.get("name"),
         user_role=current_user.get("role", "admin"),
         new_value=clean_email,
-        details=f"Secure single-use invitation generated (expires in 7 days)."
+        details="Secure single-use invitation generated (expires in 7 days)."
     )
 
     new_member = {

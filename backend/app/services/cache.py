@@ -1,4 +1,4 @@
-﻿"""
+"""
 services/cache.py  –  Redis cache with in-process dict fallback.
 Usage:
     from app.services.cache import cache

@@ -21,6 +21,8 @@ router = APIRouter(prefix="/api/projects", tags=["projects"])
 @router.get("")
 def list_projects(current_user: dict = Depends(get_current_user)):
     all_projects = execute_query("SELECT * FROM projects ORDER BY created_at DESC")
+    if current_user.get("is_demo"):
+        return [p for p in all_projects if can_user_access_project(current_user, str(p["id"]))]
     if current_user.get("role") in ("admin", "owner"):
         return all_projects
     if current_user.get("role") == "general_contractor":
@@ -32,9 +34,9 @@ def list_projects(current_user: dict = Depends(get_current_user)):
                 execute_one("SELECT id FROM project_members WHERE project_id=:pid AND user_id=:uid",
                             {"pid": p["id"], "uid": current_user.get("id")}) is not None)
         ]
-        return accessible if accessible else all_projects
-    accessible = [p for p in all_projects if can_user_access_project(current_user, p["id"])]
-    return accessible if accessible else all_projects
+        return accessible
+    # A user with no assigned projects sees none (previously they were shown every project).
+    return [p for p in all_projects if can_user_access_project(current_user, p["id"])]
 
 
 # ---------------------------------------------------------------------------

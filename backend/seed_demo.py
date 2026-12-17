@@ -1,9 +1,14 @@
 """
 seed_demo.py - PunchList Pro administrator seed
-Single administrator: uw61778@umbc.edu / Thakur@531
+Creates or resets one administrator account.
+
+Required environment variables (never hard-code credentials):
+  ADMIN_SEED_EMAIL     the administrator's email
+  ADMIN_SEED_PASSWORD  their initial password (at least 12 characters)
 
 Run from /backend:  python seed_demo.py
 """
+import os
 import sys
 sys.path.insert(0, ".")
 
@@ -15,7 +20,11 @@ from app.database import execute_write, execute_one, execute_query, init_db
 init_db()
 
 NOW = datetime.now(timezone.utc).isoformat()
-PW_HASH = bcrypt.hashpw(b"Thakur@531", bcrypt.gensalt(12)).decode()
+ADMIN_EMAIL = os.environ.get("ADMIN_SEED_EMAIL", "").strip()
+ADMIN_PASSWORD = os.environ.get("ADMIN_SEED_PASSWORD", "")
+if not ADMIN_EMAIL or len(ADMIN_PASSWORD) < 12:
+    sys.exit("Set ADMIN_SEED_EMAIL and ADMIN_SEED_PASSWORD (12+ characters) before running this script.")
+PW_HASH = bcrypt.hashpw(ADMIN_PASSWORD.encode("utf-8"), bcrypt.gensalt(12)).decode()
 
 # ── Clean up demo users ──
 print("\n-- Cleaning demo users --")
@@ -48,7 +57,7 @@ else:
 
 # ── Admin User ──
 print("\n-- Admin User --")
-admin_email = "uw61778@umbc.edu"
+admin_email = ADMIN_EMAIL
 existing_admin = execute_one("SELECT id FROM users WHERE LOWER(email)=LOWER(:email)", {"email": admin_email})
 if existing_admin:
     execute_write(

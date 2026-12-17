@@ -5,7 +5,7 @@ Run:  cd backend && python -m migrations.runner
 """
 import sys, os, glob, hashlib
 sys.path.insert(0,".")
-from app.database import execute_write, execute_one, execute_query, init_db
+from app.database import execute_write, execute_one, init_db
 
 init_db()
 
