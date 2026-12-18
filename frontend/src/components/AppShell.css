@@ -261,7 +261,6 @@
 .rail__compose:hover {
   background-color: #FCD34D;
   box-shadow: 0 4px 12px rgba(217, 119, 6, 0.22), 0 2px 4px rgba(24, 24, 27, 0.08);
-  transform: translateY(-1px);
 }
 .rail__compose:active {
   transform: scale(0.97);
@@ -509,16 +508,6 @@
 .user-menu__trigger:hover {
   background-color: var(--surface-hover);
 }
-@keyframes sel-panel-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
 
 .user-menu__panel {
   position: absolute;
@@ -533,7 +522,10 @@
   z-index: 60;
   overflow: hidden;
   transform-origin: top right;
-  animation: sel-panel-in 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  --enter-y: -4px;
+  --enter-scale: 0.985;
+
+  animation: surface-in 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .user-menu__profile {
   display: flex;
@@ -624,12 +616,8 @@
 .sync-badge[data-state='waiting'] { border: 1px solid var(--hold); background: var(--hold-tint); color: var(--hold); cursor: pointer; font: inherit; }
 .sync-badge[data-state='waiting']:focus-visible { outline: 3px solid var(--blueline); outline-offset: 2px; }
 .sync-badge__dot { width: 6px; height: 6px; border-radius: 50%; background: #16A34A; }
-.sync-badge__spin { animation: appshell-spin 1s linear infinite; }
+.sync-badge__spin { animation: ui-spin 1s linear infinite; }
 
-@keyframes appshell-spin {
-  from { transform: rotate(0deg); }
-  to   { transform: rotate(360deg); }
-}
 @media (prefers-reduced-motion: reduce) {
   .sync-badge__spin { animation: none; }
 }
@@ -682,9 +670,9 @@
 .notif__item { padding: 8px 10px; border-radius: 8px; background-color: var(--surface-muted); }
 .notif__item.is-unread { background-color: var(--amber-light); }
 .notif__item-title { font-size: 12px; font-weight: 700; color: var(--ink); }
-.notif__item-text { font-size: var(--text-12); color: var(--text-secondary); }
+.notif__item-text { font-size: var(--text-15); color: var(--text-secondary); }
 .notif__item-time { font-size: var(--text-12); color: var(--text-muted); margin-top: 4px; font-family: var(--font-mono); }
-.notif__empty { padding: 20px; text-align: center; font-size: 12px; color: var(--text-muted); }
+.notif__empty { padding: 20px; text-align: center; font-size: var(--text-15); color: var(--text-muted); }
 
 /* ---------- Building & floor selector ---------- */
 .selector {
@@ -802,7 +790,10 @@
   display: flex;
   flex-direction: column;
   transform-origin: top left;
-  animation: sel-panel-in 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  --enter-y: -4px;
+  --enter-scale: 0.985;
+
+  animation: surface-in 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .sel-panel__head {
@@ -1076,8 +1067,8 @@
 .f-row.is-selected .f-row__dot { background-color: #FFFFFF; }
 
 .floors-empty { padding: 30px 16px; text-align: center; }
-.floors-empty p { font-size: 12px; color: var(--text-muted); margin: 0 0 14px; }
-.panel-empty { padding: 20px; text-align: center; font-size: 12px; color: var(--text-muted); }
+.floors-empty p { font-size: var(--text-15); color: var(--text-muted); margin: 0 0 14px; }
+.panel-empty { padding: 20px; text-align: center; font-size: var(--text-15); color: var(--text-muted); }
 
 .sel-panel__foot {
   display: flex;
@@ -1263,4 +1254,20 @@
   .sync-badge { width: 32px; height: 32px; padding: 0; justify-content: center; }
   .sync-badge__text { display: none; }
   .sel-panel__title-row { flex-wrap: wrap; gap: 6px; }
+}
+
+/* Touch screens: topbar controls reach 44 px. Last in the file so it wins
+   over the phone sizes above. */
+@media (pointer: coarse) {
+  .topbar .btn-icon,
+  .user-menu__trigger,
+  .search-pill,
+  .sel-btn { height: 44px; min-height: 44px; }
+  .sel-search input.sel-search__input { height: 44px; }
+}
+
+@media (pointer: coarse) and (max-width: 640px) {
+  .topbar .btn-icon,
+  .user-menu__trigger,
+  .search-pill { width: 44px; min-width: 44px; }
 }

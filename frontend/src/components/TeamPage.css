@@ -197,7 +197,7 @@
   border-left: 3px solid var(--team-color);
   border-radius: var(--radius-control);
   background: var(--surface-muted);
-  font-size: var(--text-13);
+  font-size: var(--text-15);
   line-height: 1.45;
 }
 .team-role-note__title { font-weight: 650; color: var(--graphite); }
@@ -249,7 +249,7 @@
   padding: 12px 14px;
   border-radius: var(--radius-control);
   background: var(--surface-muted);
-  font-size: var(--text-13);
+  font-size: var(--text-15);
 }
 .team-invite-summary > div { display: flex; justify-content: space-between; gap: 12px; }
 .team-invite-summary dt { color: var(--text-muted); }
@@ -258,7 +258,7 @@
 .team-invite-link { display: flex; gap: 8px; }
 .team-invite-link .ui-input { flex: 1; font-size: var(--text-12); }
 
-.team-dialog-text { font-size: var(--text-13); color: var(--text-secondary); line-height: 1.5; }
+.team-dialog-text { font-size: var(--text-15); color: var(--text-secondary); line-height: 1.5; }
 
 /* ── Responsive ─────────────────────────────────────────────────────────── */
 @media (max-width: 1179px) {

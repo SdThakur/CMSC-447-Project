@@ -1,5 +1,9 @@
 /* Privacy and Terms: one column, at most 72 characters per line. */
 .legal-page {
+  /* html, body and #root are locked to the viewport for the app shell, so
+     public pages scroll inside their own root. */
+  height: 100%;
+  overflow-y: auto;
   min-height: 100vh;
   padding: 40px 24px 64px;
   background: var(--vellum);

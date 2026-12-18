@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useRef } from 'react';
 import { Search, X, MapPin, FileText, Users, Layers, ArrowRight } from 'lucide-react';
 import { TRADES } from '../data/mockData';
 import { resolvePinAssignee } from '../utils/pinNormalize';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 const DISCIPLINE_TO_TRADE = {
   architectural: 'AC',
@@ -46,15 +47,8 @@ export default function QuickSearchModal({
 }) {
   const [query, setQuery] = useState('');
 
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') onClose();
-    };
-    if (isOpen) {
-      window.addEventListener('keydown', handleKeyDown);
-    }
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  const panelRef = useRef(null);
+  useFocusTrap(panelRef, isOpen, { onEscape: () => onClose() });
 
   if (!isOpen) return null;
 
@@ -117,6 +111,7 @@ export default function QuickSearchModal({
       onClick={onClose}
     >
       <div
+        ref={panelRef}
         className="modal-card"
         style={{ maxWidth: 620, padding: 0, overflow: 'hidden' }}
         onClick={(e) => e.stopPropagation()}
@@ -165,7 +160,7 @@ export default function QuickSearchModal({
           {filteredPunches.length > 0 && (
             <div style={{ marginBottom: 16 }}>
               <div className="eyebrow" style={{ padding: '6px 8px', color: 'var(--text-muted)' }}>
-                Punch Items ({filteredPunches.length})
+                Punch items ({filteredPunches.length})
               </div>
               {filteredPunches.map((item) => {
                 const tr = resolveTradeInfo(item);
@@ -220,7 +215,7 @@ export default function QuickSearchModal({
           {filteredSheets.length > 0 && (
             <div style={{ marginBottom: 16 }}>
               <div className="eyebrow" style={{ padding: '6px 8px', color: 'var(--text-muted)' }}>
-                Drawing Sheets
+                Drawing sheets
               </div>
               {filteredSheets.map((s) => {
                 const sheetNum = s.sheet_number || s.number || s.floor_level || 'Sheet';
@@ -266,7 +261,7 @@ export default function QuickSearchModal({
           {filteredDocs.length > 0 && (
             <div style={{ marginBottom: 16 }}>
               <div className="eyebrow" style={{ padding: '6px 8px', color: 'var(--text-muted)' }}>
-                Field Documents & RFIs
+                Documents
               </div>
               {filteredDocs.map((d) => (
                 <div
@@ -307,7 +302,7 @@ export default function QuickSearchModal({
           {filteredTeam.length > 0 && (
             <div>
               <div className="eyebrow" style={{ padding: '6px 8px', color: 'var(--text-muted)' }}>
-                Team Members
+                Team
               </div>
               {filteredTeam.map((m) => (
                 <div

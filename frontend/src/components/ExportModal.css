@@ -152,7 +152,7 @@
 }
 
 .export-format-desc {
-  font-size: var(--text-12);
+  font-size: var(--text-15);
   color: var(--text-secondary);
   line-height: 1.35;
   margin-top: 2px;
@@ -187,14 +187,9 @@
 }
 
 .export-spinner {
-  animation: export-spin 900ms linear infinite;
+  animation: ui-spin 900ms linear infinite;
 }
 
-@keyframes export-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 
 @media (max-width: 520px) {
   .export-format-grid {

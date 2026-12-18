@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Camera,
   ZoomIn,
@@ -15,6 +15,7 @@ import {
   Columns2,
 } from 'lucide-react';
 import { usePinchZoom } from '../hooks/usePinchZoom';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import { FilterBar, EmptyState } from '../ui';
 import { TRADES } from '../data/mockData';
 import { api } from '../services/api';
@@ -228,6 +229,8 @@ export default function PhotosPage({ project, sheets = [], punchItems = [], onSe
   const [compare, setCompare] = useState(false);
   const zoom = usePinchZoom({ min: 1, max: 6 });
   const { reset: resetZoom } = zoom;
+  const lightboxRef = useRef(null);
+  useFocusTrap(lightboxRef, Boolean(activePhoto), { onEscape: () => setSelectedPhotoIndex(null) });
 
   useEffect(() => {
     resetZoom();
@@ -255,7 +258,6 @@ export default function PhotosPage({ project, sheets = [], punchItems = [], onSe
       }
     }
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') setSelectedPhotoIndex(null);
       if (e.key === 'ArrowLeft') step(-1);
       if (e.key === 'ArrowRight') step(1);
       if (e.key === '+' || e.key === '=') zoom.zoomBy(1.25);
@@ -367,7 +369,7 @@ export default function PhotosPage({ project, sheets = [], punchItems = [], onSe
           aria-label={activePhoto.title || 'Photo'}
           onClick={() => setSelectedPhotoIndex(null)}
         >
-          <div className="photo-lightbox__shell" onClick={(e) => e.stopPropagation()}>
+          <div className="photo-lightbox__shell" ref={lightboxRef} onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
               onClick={() => setSelectedPhotoIndex(null)}

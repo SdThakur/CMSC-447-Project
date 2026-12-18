@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { umbcBuildings, getBuildingById } from '../data/umbcBuildings';
 import { ROLE_LABELS } from '../data/rbac';
+import { announce } from '../ui/announce';
 import './AppShell.css';
 
 /* ------------------------------------------------------------------ */
@@ -131,12 +132,32 @@ function Avatar({ user, size = 34 }) {
 }
 
 /** Real sync state: offline, sending, changes waiting (tap to send), or all synced. */
+function syncMessage(state, waiting) {
+  if (state === 'offline') {
+    return waiting > 0
+      ? `You’re offline. ${waiting} ${waiting === 1 ? 'change' : 'changes'} will sync when you reconnect.`
+      : 'You’re offline. Changes will sync when you reconnect.';
+  }
+  if (state === 'syncing') return null;
+  return waiting > 0 ? `${waiting} ${waiting === 1 ? 'change' : 'changes'} waiting to sync.` : 'All changes synced.';
+}
+
 function SyncBadge({ state, queuedCount = 0, onToggle }) {
   const waiting = Number(queuedCount) || 0;
   const waitingText = `${waiting} waiting to sync`;
+
+  // Tell screen-reader users when the sync state changes (not on first load)
+  const message = syncMessage(state, waiting);
+  const lastMessage = useRef(message);
+  useEffect(() => {
+    if (!message || message === lastMessage.current) return;
+    lastMessage.current = message;
+    announce(message);
+  }, [message]);
+
   if (state === 'syncing') {
     return (
-      <span className="sync-badge" data-state="syncing" role="status">
+      <span className="sync-badge" data-state="syncing">
         <RefreshCw size={12} className="sync-badge__spin" aria-hidden="true" />
         <span className="sync-badge__text">Syncing…</span>
       </span>
@@ -144,7 +165,7 @@ function SyncBadge({ state, queuedCount = 0, onToggle }) {
   }
   if (state === 'offline') {
     return (
-      <span className="sync-badge" data-state="offline" role="status" title="Changes are saved on this device and sent when you reconnect.">
+      <span className="sync-badge" data-state="offline" title="Changes are saved on this device and sent when you reconnect.">
         <WifiOff size={13} aria-hidden="true" />
         <span className="sync-badge__text">{waiting > 0 ? `Offline · ${waiting} waiting` : 'Offline'}</span>
       </span>
@@ -159,7 +180,7 @@ function SyncBadge({ state, queuedCount = 0, onToggle }) {
     );
   }
   return (
-    <span className="sync-badge" data-state="synced" role="status" title="All changes have reached the server.">
+    <span className="sync-badge" data-state="synced" title="All changes have reached the server.">
       <span className="sync-badge__dot" aria-hidden="true" />
       <span className="sync-badge__text">Synced</span>
     </span>
@@ -192,7 +213,7 @@ function NotificationsMenu({ notifications, onMarkAllRead }) {
       {open && (
         <div className="floating-hud notif__panel">
           <div className="notif__head">
-            <span className="notif__title">Field Notifications</span>
+            <span className="notif__title">Notifications</span>
             <button
               type="button"
               className="notif__mark"
@@ -263,7 +284,7 @@ function UserAccountMenu({ user, onOpenSettings, onLogout }) {
               }}
             >
               <Settings size={15} aria-hidden="true" />
-              <span>Profile &amp; Settings</span>
+              <span>Profile and settings</span>
             </button>
             <button
               type="button"
@@ -514,7 +535,7 @@ function BuildingFloorSelector({
             <div className="sel-panel__title-row">
               <div className="sel-panel__title">
                 <Building2 size={16} color="var(--amber)" aria-hidden="true" />
-                <span>Building &amp; Level Navigator</span>
+                <span>Choose building and floor</span>
               </div>
               <div className="sel-panel__path-wrap">
                 <div className="sel-panel__path">
@@ -624,7 +645,7 @@ function BuildingFloorSelector({
               })}
 
               {filtered.length === 0 && (
-                <div className="panel-empty">No buildings match "{query}"</div>
+                <div className="panel-empty">No buildings match “{query}”. Try a building name or number.</div>
               )}
             </div>
 
@@ -781,8 +802,8 @@ export default function AppShell({
             type="button"
             className="topbar__brand"
             onClick={() => (onBrandClick ? onBrandClick() : onNavigate('dashboard'))}
-            title="Go to Default Dashboard"
-            aria-label="PunchList Pro — Go to Default Dashboard"
+            title="Go to dashboard"
+            aria-label="PunchList Pro, go to dashboard"
           >
             <div className="topbar__logo">
               <HardHat size={19} color="#FFFFFF" strokeWidth={2.4} aria-hidden="true" />
@@ -854,11 +875,11 @@ export default function AppShell({
                 type="button"
                 className="rail__compose"
                 onClick={handleNewPunch}
-                title="New Punch Item"
-                aria-label="New Punch Item"
+                title="New punch item"
+                aria-label="New punch item"
               >
                 <Plus size={20} strokeWidth={2.4} aria-hidden="true" />
-                {!isRailCollapsed && <span className="rail__compose-label">New Punch</span>}
+                {!isRailCollapsed && <span className="rail__compose-label">New punch</span>}
               </button>
             </div>
           )}

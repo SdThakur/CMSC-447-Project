@@ -32,8 +32,8 @@ export default function OnboardingPage({ token, onComplete, onBackToLogin }) {
     async function checkToken() {
       if (!token) {
         setVerifyingError({
-          title: 'Missing Invitation Token',
-          message: 'No invitation credential was found in this link. Please check your invitation email or contact your administrator.'
+          title: 'This link is incomplete',
+          message: 'Open the link from your invite email again, or ask your admin to send a new one.'
         });
         setLoading(false);
         return;
@@ -44,8 +44,8 @@ export default function OnboardingPage({ token, onComplete, onBackToLogin }) {
         setInviteData(data);
       } catch (err) {
         setVerifyingError({
-          title: 'Invitation Unavailable',
-          message: err.message || 'This invitation link is invalid or has expired.'
+          title: 'This invite can’t be used',
+          message: err.message || 'The link has expired or was already used. Ask your admin for a new invite.'
         });
       } finally {
         setLoading(false);
@@ -79,7 +79,7 @@ export default function OnboardingPage({ token, onComplete, onBackToLogin }) {
         }
       }, 1200);
     } catch (err) {
-      setSubmitError(err.message || 'Failed to complete onboarding. Please try again.');
+      setSubmitError(err.message || 'Couldn’t set your password. Your invite link may have expired; ask your admin for a new one.');
       setSubmitting(false);
     }
   };
@@ -111,7 +111,7 @@ export default function OnboardingPage({ token, onComplete, onBackToLogin }) {
             <div className="onboard-brand-title">
               PunchList <span style={{ color: 'var(--amber)' }}>PRO</span>
             </div>
-            <div className="onboard-brand-sub">First-Login Account Setup</div>
+            <div className="onboard-brand-sub">Set up your account</div>
           </div>
         </div>
 
@@ -125,7 +125,7 @@ export default function OnboardingPage({ token, onComplete, onBackToLogin }) {
                 borderRadius: '50%',
                 border: '3px solid #D97706',
                 borderTopColor: 'transparent',
-                animation: 'spin 0.8s linear infinite',
+                animation: 'ui-spin 0.8s linear infinite',
                 margin: '0 auto 16px'
               }} />
               <div style={{ fontSize: 14, fontWeight: 600 }}>Verifying your invitation credentials…</div>
@@ -148,7 +148,7 @@ export default function OnboardingPage({ token, onComplete, onBackToLogin }) {
                 className="onboard-back-link"
                 onClick={onBackToLogin}
               >
-                ← Return to Sign In
+                ← Back to sign in
               </button>
             </div>
           )}
@@ -158,9 +158,9 @@ export default function OnboardingPage({ token, onComplete, onBackToLogin }) {
             <div style={{ textAlign: 'center', padding: '30px 10px' }}>
               <CheckCircle2 size={52} color="#16A34A" style={{ margin: '0 auto 16px' }} />
               <h2 style={{ fontSize: 20, fontWeight: 700, color: '#18181B', marginBottom: 8 }}>
-                Password Established!
+                Password set
               </h2>
-              <p style={{ fontSize: 13, color: '#52525B', margin: 0 }}>
+              <p style={{ fontSize: 'var(--text-15)', color: '#52525B', margin: 0 }}>
                 Your account is now activated. Entering PunchList Pro…
               </p>
             </div>
@@ -186,7 +186,7 @@ export default function OnboardingPage({ token, onComplete, onBackToLogin }) {
 
               <div style={{ marginBottom: 20 }}>
                 <h3 style={{ fontSize: 16, fontWeight: 700, color: '#18181B', margin: '0 0 6px' }}>
-                  Create Your Password
+                  Create your password
                 </h3>
                 <p style={{ fontSize: 13, color: '#52525B', margin: 0, lineHeight: 1.4 }}>
                   Welcome to the team! Set a secure permanent password to activate your account and access your blueprints.
@@ -203,7 +203,7 @@ export default function OnboardingPage({ token, onComplete, onBackToLogin }) {
               <form onSubmit={handleSubmit}>
                 <div className="onboard-form-group">
                   <label htmlFor="onboard-password" className="onboard-label">
-                    New Password
+                    New password
                     <span className="required-asterisk" aria-hidden="true">*</span>
                   </label>
                   <div className="onboard-input-wrap">
@@ -230,7 +230,7 @@ export default function OnboardingPage({ token, onComplete, onBackToLogin }) {
 
                 <div className="onboard-form-group">
                   <label htmlFor="onboard-confirm-password" className="onboard-label">
-                    Confirm Password
+                    Confirm password
                     <span className="required-asterisk" aria-hidden="true">*</span>
                   </label>
                   <div className="onboard-input-wrap">
@@ -249,7 +249,7 @@ export default function OnboardingPage({ token, onComplete, onBackToLogin }) {
 
                 {/* Password strength checklist */}
                 <div className="onboard-requirements">
-                  <div className="onboard-req-title">Password Requirements</div>
+                  <div className="onboard-req-title">Password requirements</div>
                   <div className={`onboard-req-item ${hasMinLength ? 'met' : ''}`}>
                     {hasMinLength ? <CheckCircle2 size={14} /> : <XCircle size={14} color="#A1A1AA" />}
                     <span>At least 8 characters</span>

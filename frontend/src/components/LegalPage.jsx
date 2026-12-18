@@ -1,14 +1,10 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '../ui';
 import './LegalPage.css';
 
 /** Shared layout for Privacy and Terms: one readable column, 72 characters wide. */
 export default function LegalPage({ title, effective, intro, sections, onBack }) {
-  useEffect(() => {
-    window.scrollTo?.(0, 0);
-  }, []);
-
   return (
     <div className="legal-page">
       <article className="legal-page__column">
