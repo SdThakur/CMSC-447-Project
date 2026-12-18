@@ -109,7 +109,7 @@
 .settings-section__desc {
   margin: 0;
   max-width: 64ch;
-  font-size: var(--text-13);
+  font-size: var(--text-15);
   line-height: 1.5;
   color: var(--text-secondary);
 }
@@ -152,7 +152,7 @@
 .settings-switch-row:first-child { border-top: 1px solid var(--graphite-08); }
 .settings-switch-row__text { display: flex; flex-direction: column; gap: 2px; }
 .settings-switch-row__title { font-size: var(--text-15); font-weight: 600; color: var(--graphite); }
-.settings-switch-row__desc { font-size: var(--text-13); color: var(--text-secondary); }
+.settings-switch-row__desc { font-size: var(--text-15); color: var(--text-secondary); }
 .settings-switch-row .toggle-switch { flex-shrink: 0; }
 
 /* ── Sync state ─────────────────────────────────────────────────────────── */
@@ -175,7 +175,7 @@
 .settings-sync--offline .settings-sync__icon { color: var(--graphite); }
 .settings-sync__text { display: flex; flex: 1 1 220px; flex-direction: column; gap: 2px; }
 .settings-sync__text strong { font-size: var(--text-15); color: var(--graphite); }
-.settings-sync__text span { font-size: var(--text-13); color: var(--text-secondary); }
+.settings-sync__text span { font-size: var(--text-15); color: var(--text-secondary); }
 
 .settings-stats {
   display: grid;

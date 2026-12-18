@@ -11,6 +11,7 @@ import { renderPdfToCanvas, drawCadArchitecturalPlan } from '../services/pdfRend
 import { computeGridLocation } from '../utils/blueprintCoords';
 import { fetchAssignablePartners } from '../utils/pinNormalize';
 import { api } from '../services/api';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 export default function NewPunchModal({
   isOpen,
@@ -184,6 +185,9 @@ export default function NewPunchModal({
       active = false;
     };
   }, [isOpen, matchedSheet, hasImageUrl, matchedPdfUrl, selectedBuildingObj]);
+
+  const panelRef = useRef(null);
+  useFocusTrap(panelRef, isOpen, { onEscape: () => { if (!isSubmitting) onClose(); } });
 
   if (!isOpen) return null;
 
@@ -373,7 +377,7 @@ export default function NewPunchModal({
       setPinCoords(null);
       setDeadline(defaultDeadline());
     } catch (err) {
-      setSubmitError(err?.message || 'Could not save punch item to the database. Please try again.');
+      setSubmitError(err?.message || 'Couldn’t save the punch item. Check your connection and try again; nothing you entered was lost.');
     } finally {
       setIsSubmitting(false);
     }
@@ -391,18 +395,15 @@ export default function NewPunchModal({
       aria-modal="true"
       aria-label="New punch item"
       onClick={onClose}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') onClose();
-      }}
     >
-      <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 620, maxHeight: '90vh', overflowY: 'auto', padding: 24 }}>
+      <div className="modal-card" ref={panelRef} onClick={(e) => e.stopPropagation()} style={{ maxWidth: 620, maxHeight: '90vh', overflowY: 'auto', padding: 24 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div style={{ width: 34, height: 34, borderRadius: 8, backgroundColor: 'var(--amber-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--amber)' }}>
               <MapPin size={18} aria-hidden="true" />
             </div>
             <div>
-              <h3 style={{ fontSize: 18, fontWeight: 700, color: 'var(--ink)' }}>New Punch Item</h3>
+              <h3 style={{ fontSize: 18, fontWeight: 700, color: 'var(--ink)' }}>New punch item</h3>
               <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                 {sheetContextLabel} • {pinCoords ? `Grid ${pinCoords.gridLocation} (X ${pinCoords.x_pct}% · Y ${pinCoords.y_pct}%)` : 'Click blueprint to place pin'}
               </div>
@@ -414,10 +415,10 @@ export default function NewPunchModal({
         </div>
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* Trade Stamp Dropdown */}
+          {/* Trade Dropdown */}
           <div>
             <label htmlFor="new-punch-trade" style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
-              Trade Stamp
+              Trade
             </label>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <span
@@ -449,7 +450,7 @@ export default function NewPunchModal({
           {/* Title */}
           <div>
             <label htmlFor="new-punch-title" style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
-              Issue Title
+              Title
               <span className="required-asterisk" aria-hidden="true">*</span>
             </label>
             <input
@@ -592,7 +593,7 @@ export default function NewPunchModal({
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5 }}>
                     <span style={{ fontWeight: 700, color: '#064E3B', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                       <Crosshair size={13} aria-hidden="true" />
-                      Pin Location on Blueprint <span className="required-asterisk" aria-hidden="true">*</span>
+                      Pin location <span className="required-asterisk" aria-hidden="true">*</span>
                     </span>
                     {pinCoords ? (
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
@@ -821,7 +822,7 @@ export default function NewPunchModal({
                         }}
                       >
                         <Maximize2 size={12} aria-hidden="true" />
-                        Open in Full-Screen Blueprint Viewer to Pick
+                        Pick the spot in the full-screen viewer
                       </button>
                     </div>
                   )}
@@ -858,7 +859,7 @@ export default function NewPunchModal({
                       style={{ fontSize: 12, padding: '6px 12px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
                     >
                       <Upload size={14} aria-hidden="true" />
-                      Upload Blueprint for {selectedBuildingObj?.name} · {floorLevel}
+                      Upload a drawing for {selectedBuildingObj?.name} · {floorLevel}
                     </button>
                   </div>
                 )}
@@ -869,7 +870,7 @@ export default function NewPunchModal({
           {/* Room / Location */}
           <div>
             <label htmlFor="new-punch-room" style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
-              Room / Specific Location
+              Room or location
             </label>
             <input
               id="new-punch-room"
@@ -884,7 +885,7 @@ export default function NewPunchModal({
           {/* Subcontractor Foreman Assignee */}
           <div>
             <label htmlFor="new-punch-assignee" style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
-              Assign Trade Subcontractor
+              Assign to
             </label>
             <select
               id="new-punch-assignee"
@@ -892,7 +893,7 @@ export default function NewPunchModal({
               onChange={(e) => setSelectedPartnerId(e.target.value)}
               className="select-field"
             >
-              <option value="">Unassigned (Assign Later)</option>
+              <option value="">Unassigned (assign later)</option>
               {partners.map((tp) => {
                 const label = tp.name
                   ? `${tp.name}${tp.company && tp.company !== tp.name ? ` — ${tp.company}` : ''}`
@@ -909,7 +910,7 @@ export default function NewPunchModal({
           {/* Description */}
           <div>
             <label htmlFor="new-punch-description" style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
-              Description &amp; Instructions
+              Description
             </label>
             <textarea
               id="new-punch-description"

@@ -20,11 +20,12 @@ import {
   FolderOpen,
 } from 'lucide-react';
 import { api } from '../services/api';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import './DocumentsPage.css';
 
 const FOLDERS = [
   'All',
-  'Drawing Sets',
+  'Drawing sets',
   'RFIs',
   'Submittals',
   'Specifications',
@@ -33,7 +34,7 @@ const FOLDERS = [
 ];
 
 const CATEGORY_BADGE_MAP = {
-  'Drawing Sets': 'documents-category-badge--drawing-sets',
+  'Drawing sets': 'documents-category-badge--drawing-sets',
   RFIs: 'documents-category-badge--rfis',
   Submittals: 'documents-category-badge--submittals',
   Specifications: 'documents-category-badge--specifications',
@@ -108,7 +109,7 @@ export default function DocumentsPage({
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
   const [docName, setDocName] = useState('');
-  const [docCategory, setDocCategory] = useState('Drawing Sets');
+  const [docCategory, setDocCategory] = useState('Drawing sets');
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [busyDocId, setBusyDocId] = useState(null);
 
@@ -121,24 +122,15 @@ export default function DocumentsPage({
     }
   }, [propDocuments]);
 
-  // Close upload modal on Escape and move initial focus into title input
-  useEffect(() => {
-    if (!isUploadModalOpen) return undefined;
-    const rafId = window.requestAnimationFrame(() => {
-      titleInputRef.current?.focus();
-    });
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape' && !isUploading) {
-        setIsUploadModalOpen(false);
-        setSelectedFile(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [isUploadModalOpen, isUploading]);
+  // Upload modal: focus starts in the title field, stays inside, Escape closes (not mid-upload)
+  const uploadPanelRef = useRef(null);
+  useFocusTrap(uploadPanelRef, isUploadModalOpen, {
+    onEscape: () => {
+      if (isUploading) return;
+      setIsUploadModalOpen(false);
+      setSelectedFile(null);
+    },
+  });
 
   const updateDocList = (updater) => {
     setDocuments((prev) => {
@@ -217,7 +209,7 @@ export default function DocumentsPage({
       setSelectedFile(null);
       setDocName('');
     } catch (err) {
-      setUploadError(err.message || 'Failed to upload document');
+      setUploadError(err.message || 'Couldn’t upload the document. Check your connection and try again.');
     } finally {
       setIsUploading(false);
     }
@@ -249,7 +241,7 @@ export default function DocumentsPage({
     }
   };
 
-  // Merge uploaded project Drawing Sheets alongside Documents so Drawing Sets stay connected
+  // Merge uploaded project Drawing Sheets alongside Documents so Drawing sets stay connected
   const combinedItems = useMemo(() => {
     const docItems = documents.map((d) => ({
       ...d,
@@ -262,7 +254,7 @@ export default function DocumentsPage({
       _kind: 'sheet',
       name: sheetDisplayName(s),
       file_name: formatSheetSubtitle(s),
-      category: 'Drawing Sets',
+      category: 'Drawing sets',
       uploaded_by: formatUploaderName(s.uploaded_by, s.uploaded_by_name, 'CAD Team'),
       uploaderLabel: formatUploaderName(s.uploaded_by, s.uploaded_by_name, 'CAD Team'),
       created_at: s.created_at,
@@ -300,13 +292,13 @@ export default function DocumentsPage({
   const totalDocsCount = combinedItems.length;
   const rfisCount = documents.filter((d) => d.category === 'RFIs').length;
   const submittalsCount = documents.filter((d) => d.category === 'Submittals').length;
-  const drawingSetsCount = combinedItems.filter((d) => d.category === 'Drawing Sets').length;
+  const drawingSetsCount = combinedItems.filter((d) => d.category === 'Drawing sets').length;
 
   const ledgerStats = [
-    { label: 'Total Documents', value: totalDocsCount, Icon: FileText, dotClass: 'documents-ledger__dot--amber' },
-    { label: 'RFIs Filed', value: rfisCount, Icon: Clock, dotClass: 'documents-ledger__dot--review' },
-    { label: 'Submittals Filed', value: submittalsCount, Icon: FileCheck, dotClass: 'documents-ledger__dot--resolved' },
-    { label: 'Drawing Sets', value: drawingSetsCount, Icon: Layers, dotClass: 'documents-ledger__dot--info' },
+    { label: 'Documents', value: totalDocsCount, Icon: FileText, dotClass: 'documents-ledger__dot--amber' },
+    { label: 'RFIs', value: rfisCount, Icon: Clock, dotClass: 'documents-ledger__dot--review' },
+    { label: 'Submittals', value: submittalsCount, Icon: FileCheck, dotClass: 'documents-ledger__dot--resolved' },
+    { label: 'Drawing sets', value: drawingSetsCount, Icon: Layers, dotClass: 'documents-ledger__dot--info' },
   ];
 
   const handleResetFilters = () => {
@@ -328,7 +320,7 @@ export default function DocumentsPage({
       {/* Header & Actions */}
       <div className="page-header documents-header">
         <div className="documents-header__title-group">
-          <h1 className="page-title documents-title">Project Documents &amp; Sets</h1>
+          <h1 className="page-title documents-title">Documents and drawing sets</h1>
           <p className="documents-subtitle">
             Centralized drawing sets, RFIs, submittals, specifications, and closeout packages.
           </p>
@@ -343,7 +335,7 @@ export default function DocumentsPage({
                 className="btn btn-primary documents-btn-primary"
               >
                 <Upload size={16} strokeWidth={2} aria-hidden="true" />
-                <span>Upload Document</span>
+                <span>Upload document</span>
               </button>
             )}
             {onUploadBlueprint && (
@@ -353,7 +345,7 @@ export default function DocumentsPage({
                 className="btn btn-secondary documents-btn-secondary"
               >
                 <Layers size={16} strokeWidth={2} className="documents-btn-secondary__icon" aria-hidden="true" />
-                <span>Upload Drawing Set</span>
+                <span>Upload drawing set</span>
               </button>
             )}
           </div>
@@ -468,10 +460,10 @@ export default function DocumentsPage({
           <table className="documents-table">
             <thead>
               <tr>
-                <th className="documents-col-name">Document Name</th>
+                <th className="documents-col-name">Name</th>
                 <th className="documents-col-category">Category</th>
                 <th className="documents-col-uploader">Uploader</th>
-                <th className="documents-col-date">Date Uploaded</th>
+                <th className="documents-col-date">Uploaded</th>
                 <th className="documents-col-size">Size</th>
                 <th className="documents-th-actions">Actions</th>
               </tr>
@@ -537,10 +529,10 @@ export default function DocumentsPage({
                           type="button"
                           onClick={() => onNavigateBlueprintWithSheet && onNavigateBlueprintWithSheet(doc._sheet)}
                           className="btn btn-secondary documents-open-sheet-btn"
-                          title="Open Drawing in Blueprint Viewer"
+                          title="Open in viewer"
                         >
                           <ExternalLink size={13} aria-hidden="true" />
-                          <span>Open Sheet</span>
+                          <span>Open sheet</span>
                         </button>
                       ) : confirmDeleteId === doc.id ? (
                         <div className="documents-confirm-delete">
@@ -568,7 +560,7 @@ export default function DocumentsPage({
                             onClick={() => handleFileAction(doc, false)}
                             disabled={isBusy}
                             className="documents-action-btn"
-                            title="Open Document"
+                            title="Open document"
                             aria-label={`Open ${doc.name}`}
                           >
                             {isBusy ? <Loader2 size={15} className="animate-spin" /> : <Eye size={16} />}
@@ -578,7 +570,7 @@ export default function DocumentsPage({
                             onClick={() => handleFileAction(doc, true)}
                             disabled={isBusy}
                             className="documents-action-btn"
-                            title="Download Document"
+                            title="Download"
                             aria-label={`Download ${doc.name}`}
                           >
                             <Download size={16} />
@@ -589,7 +581,7 @@ export default function DocumentsPage({
                               onClick={() => setConfirmDeleteId(doc.id)}
                               disabled={isBusy}
                               className="documents-action-btn documents-action-btn--danger"
-                              title="Delete Document"
+                              title="Delete document"
                               aria-label={`Delete ${doc.name}`}
                             >
                               <Trash2 size={15} />
@@ -611,15 +603,15 @@ export default function DocumentsPage({
                       </div>
                       <h3 className="documents-empty-title">
                         {searchQuery.trim()
-                          ? `No documents found matching "${searchQuery.trim()}"`
+                          ? `No documents match “${searchQuery.trim()}”`
                           : activeFolder !== 'All'
                             ? `No documents in ${activeFolder}`
-                            : 'No documents stored for this project yet'}
+                            : 'No documents yet'}
                       </h3>
                       <p className="documents-empty-desc">
                         {isFiltered
-                          ? 'Clear the search term or switch back to All folders to view every project record.'
-                          : 'Upload contract specifications, RFIs, submittals, closeout packages, or drawing sets for this project.'}
+                          ? 'Clear the search or switch to All to see every document.'
+                          : 'Upload specs, RFIs, submittals or drawing sets so the team works from the same files.'}
                       </p>
                       {isFiltered ? (
                         <button
@@ -627,7 +619,7 @@ export default function DocumentsPage({
                           onClick={handleResetFilters}
                           className="btn btn-secondary documents-empty-cta"
                         >
-                          Clear Filters
+                          Clear filters
                         </button>
                       ) : canEdit ? (
                         <button
@@ -636,7 +628,7 @@ export default function DocumentsPage({
                           className="btn btn-primary documents-btn-primary documents-empty-cta"
                         >
                           <Upload size={15} aria-hidden="true" />
-                          <span>Upload First Document</span>
+                          <span>Upload a document</span>
                         </button>
                       ) : null}
                     </div>
@@ -686,12 +678,13 @@ export default function DocumentsPage({
           className="documents-modal-overlay"
         >
           <div
+            ref={uploadPanelRef}
             onClick={(e) => e.stopPropagation()}
             className="documents-modal-card"
           >
             <div className="documents-modal-header">
               <h3 id="doc-upload-modal-title" className="documents-modal-title">
-                Save Project Document
+                Upload a document
               </h3>
               <button
                 type="button"
@@ -713,11 +706,12 @@ export default function DocumentsPage({
 
               <div>
                 <label htmlFor="doc-title-input" className="documents-field-label">
-                  Document Title
+                  Title
                   <span className="required-asterisk" aria-hidden="true">*</span>
                 </label>
                 <input
                   ref={titleInputRef}
+                  data-autofocus
                   id="doc-title-input"
                   type="text"
                   value={docName}
@@ -738,7 +732,7 @@ export default function DocumentsPage({
                   onChange={(e) => setDocCategory(e.target.value)}
                   className="select-field"
                 >
-                  <option value="Drawing Sets">Drawing Sets</option>
+                  <option value="Drawing sets">Drawing sets</option>
                   <option value="RFIs">RFIs</option>
                   <option value="Submittals">Submittals</option>
                   <option value="Specifications">Specifications</option>
@@ -784,7 +778,7 @@ export default function DocumentsPage({
                   disabled={isUploading}
                 >
                   {isUploading ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
-                  <span>{isUploading ? 'Uploading...' : 'Save Document'}</span>
+                  <span>{isUploading ? 'Uploading…' : 'Upload document'}</span>
                 </button>
               </div>
             </form>

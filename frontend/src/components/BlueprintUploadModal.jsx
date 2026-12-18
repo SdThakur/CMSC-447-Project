@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { api } from '../services/api';
 import { renderPdfToDataUrl } from '../services/pdfRenderer';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import './BlueprintUploadModal.css';
 
 const ACCEPTED_TYPES = {
@@ -74,6 +75,7 @@ export default function BlueprintUploadModal({
   const [files, setFiles] = useState([]); // { id, file, preview, error }
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef(null);
+  const panelRef = useRef(null);
 
   // New Blueprint Metadata
   const [buildingId, setBuildingId]       = useState(initialBuildingId || '');
@@ -178,7 +180,7 @@ export default function BlueprintUploadModal({
 
     if (mode === 'version') {
       if (!selectedSheetId) {
-        setUploadError('Please select which building blueprint to update.');
+        setUploadError('Choose the sheet this file replaces.');
         setIsUploading(false);
         return;
       }
@@ -228,7 +230,7 @@ export default function BlueprintUploadModal({
         setIsUploading(false);
         if (onUploaded) onUploaded([updatedSheet]);
       } catch (err) {
-        setUploadError(`Failed to upload latest version: ${err.message}`);
+        setUploadError(`Couldn’t upload the new version: ${err.message}. Check the file is a PDF or image under the size limit, then try again.`);
         setIsUploading(false);
       }
       return;
@@ -322,6 +324,8 @@ export default function BlueprintUploadModal({
     if (onUploaded) onUploaded(allSheets);
   };
 
+  useFocusTrap(panelRef, true, { onEscape: () => { if (!isUploading) onClose(); } });
+
   const validCount = files.filter((f) => !f.error).length;
   const errorCount = files.filter((f) => f.error).length;
   const canSubmit = validCount > 0 && !isUploading;
@@ -331,13 +335,10 @@ export default function BlueprintUploadModal({
       className="bp-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={mode === 'version' ? 'Upload Latest Blueprint Version' : 'Upload Building Blueprint'}
+      aria-label={mode === 'version' ? 'Upload a new version' : 'Upload drawings'}
       onClick={(e) => e.target === e.currentTarget && onClose()}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') onClose();
-      }}
     >
-      <div className="bp-modal">
+      <div className="bp-modal" ref={panelRef}>
         {/* ── Header ── */}
         <div className="bp-header">
           <div className="bp-header-left">
@@ -346,10 +347,10 @@ export default function BlueprintUploadModal({
             </div>
             <div>
               <h2 className="bp-title">
-                {mode === 'version' ? 'Upload Latest Blueprint Version' : 'Upload Building Blueprint'}
+                {mode === 'version' ? 'Upload a new version' : 'Upload drawings'}
               </h2>
               <p className="bp-subtitle">
-                {projectName || 'Project'} · Architectural Plan Ingestion
+                {projectName || 'Project'}
               </p>
             </div>
           </div>
@@ -370,7 +371,7 @@ export default function BlueprintUploadModal({
               onClick={() => { setMode('new'); setFiles([]); }}
             >
               <Upload size={14} aria-hidden="true" />
-              <span>New Blueprint / Sheet</span>
+              <span>New sheet</span>
             </button>
             <button
               type="button"
@@ -380,7 +381,7 @@ export default function BlueprintUploadModal({
               onClick={() => { setMode('version'); setFiles([]); }}
             >
               <RefreshCw size={14} aria-hidden="true" />
-              <span>Upload Latest Version (Revision)</span>
+              <span>New version of a sheet</span>
             </button>
           </div>
         )}
@@ -460,7 +461,7 @@ export default function BlueprintUploadModal({
                 {files.length > 0 && (
                   <div className="bp-file-list">
                     <div className="bp-file-list-header">
-                      <span>Queued Files ({validCount})</span>
+                      <span>Files ({validCount})</span>
                       {errorCount > 0 && (
                         <span className="bp-file-error-count">{errorCount} invalid</span>
                       )}
@@ -535,7 +536,7 @@ export default function BlueprintUploadModal({
                   <CheckCircle2 size={36} color="#15803D" aria-hidden="true" />
                 </div>
                 <h3 className="bp-success-title">
-                  {mode === 'version' ? 'Latest Revision Uploaded' : 'Blueprints Ingested'}
+                  {mode === 'version' ? 'New version uploaded' : 'Drawings uploaded'}
                 </h3>
                 <p className="bp-success-sub">
                   {mode === 'version'
@@ -560,7 +561,7 @@ export default function BlueprintUploadModal({
                   style={{ width: '100%', marginTop: 12 }}
                   onClick={onClose}
                 >
-                  Open in Plan Viewer
+                  Open in viewer
                 </button>
               </div>
             )}
@@ -575,12 +576,12 @@ export default function BlueprintUploadModal({
                     <>
                       <div className="bp-form-section-title">
                         <RefreshCw size={14} color="var(--amber)" aria-hidden="true" />
-                        <span>Target Blueprint</span>
+                        <span>Sheet to update</span>
                       </div>
 
                       <div className="bp-field">
                         <label className="bp-label" htmlFor="bp-target-sheet">
-                          Select Blueprint to Update
+                          Choose a sheet
                         </label>
                         <select
                           id="bp-target-sheet"
@@ -600,11 +601,11 @@ export default function BlueprintUploadModal({
                       {currentSheet && (
                         <div className="bp-current-sheet-card">
                           <div className="bp-csc-row">
-                            <span className="bp-csc-label">Sheet Number</span>
+                            <span className="bp-csc-label">Sheet number</span>
                             <span className="bp-csc-val bp-input--mono">{currentSheet.number || currentSheet.sheet_number}</span>
                           </div>
                           <div className="bp-csc-row">
-                            <span className="bp-csc-label">Current Version</span>
+                            <span className="bp-csc-label">Current version</span>
                             <span className="bp-csc-val bp-badge-rev">{currentSheet.revision || currentSheet.version || 'Rev 1'}</span>
                           </div>
                           {(currentSheet.building_name || currentSheet.buildingName) && (
@@ -614,7 +615,7 @@ export default function BlueprintUploadModal({
                             </div>
                           )}
                           <div className="bp-csc-row">
-                            <span className="bp-csc-label">Open Pins</span>
+                            <span className="bp-csc-label">Open pins</span>
                             <span className="bp-csc-val">{currentSheet.open_pin_count || 0} active</span>
                           </div>
                         </div>
@@ -622,14 +623,14 @@ export default function BlueprintUploadModal({
 
                       <div className="bp-field">
                         <label className="bp-label" htmlFor="bp-new-version">
-                          New Revision Label
+                          New version label
                         </label>
                         <input
                           id="bp-new-version"
                           type="text"
                           value={newVersionLabel}
                           onChange={(e) => setNewVersionLabel(e.target.value)}
-                          placeholder="e.g. Rev 2, Addendum 2"
+                          placeholder="e.g. Rev 2 or Addendum 2"
                           className="bp-input bp-input--mono"
                           required
                         />
@@ -637,7 +638,7 @@ export default function BlueprintUploadModal({
 
                       <div className="bp-field">
                         <label className="bp-label" htmlFor="bp-change-notes">
-                          Revision Notes
+                          What changed
                         </label>
                         <textarea
                           id="bp-change-notes"
@@ -654,12 +655,12 @@ export default function BlueprintUploadModal({
                     <>
                       <div className="bp-form-section-title">
                         <Building2 size={14} color="var(--amber)" aria-hidden="true" />
-                        <span>Building &amp; Floor Assignment</span>
+                        <span>Building and floor</span>
                       </div>
 
                       <div className="bp-field">
                         <label className="bp-label" htmlFor="bp-building-name">
-                          Building Name / Identifier
+                          Building name
                         </label>
                         <input
                           id="bp-building-name"
@@ -689,7 +690,7 @@ export default function BlueprintUploadModal({
 
                       <div className="bp-form-section-title">
                         <Layers size={14} color="var(--amber)" aria-hidden="true" />
-                        <span>Plan Sheet Classification</span>
+                        <span>Sheet type</span>
                       </div>
 
                       <div className="bp-field">
@@ -727,7 +728,7 @@ export default function BlueprintUploadModal({
                         </div>
                         <div className="bp-field" style={{ flex: 1.4 }}>
                           <label className="bp-label" htmlFor="bp-revision-label">
-                            Initial Revision
+                            First version label
                           </label>
                           <input
                             id="bp-revision-label"

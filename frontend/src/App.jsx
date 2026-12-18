@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Suspense, lazy } from 'react';
+import { Toast } from './ui';
 
 // ── Critical path: load these synchronously (needed for first paint) ────────
 import { api, getSocket } from './services/api';
@@ -40,7 +41,7 @@ function PageLoader() {
       <span style={{
         width: 20, height: 20, borderRadius: '50%',
         border: '2.5px solid #D97706', borderTopColor: 'transparent',
-        animation: 'spin 0.7s linear infinite', display: 'inline-block',
+        animation: 'ui-spin 0.7s linear infinite', display: 'inline-block',
       }} />
       <span style={{ fontSize: 14, color: '#78716C', fontWeight: 500 }}>Loading…</span>
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
@@ -263,6 +264,15 @@ export default function App() {
   });
   const [newPunchCoords, setNewPunchCoords] = useState(null);
   const [pendingPunchDraft, setPendingPunchDraft] = useState(null);
+  // One short confirmation at a time, named after the action that caused it
+  const [appToast, setAppToast] = useState(null); // { type, message }
+  const appToastTimer = useRef(null);
+  const showAppToast = useCallback((message, type = 'success') => {
+    setAppToast({ message, type });
+    clearTimeout(appToastTimer.current);
+    appToastTimer.current = setTimeout(() => setAppToast(null), 3500);
+  }, []);
+  useEffect(() => () => clearTimeout(appToastTimer.current), []);
   const [reopenPunchAfterUpload, setReopenPunchAfterUpload] = useState(false);
   const [blueprintViewerTool, setBlueprintViewerTool] = useState(null);
   const isPopStateNavRef = React.useRef(false);
@@ -1340,6 +1350,7 @@ export default function App() {
     });
 
     setPendingPunchDraft(null);
+    showAppToast(persistedPin?.is_offline_pending ? 'Pin dropped. It will sync when you’re back online.' : 'Pin dropped.');
     setPunchItems(prev => [savedPin, ...prev.filter(p => p.id !== savedPin.id)]);
     setSelectedPinId(savedPin.id);
     setSheets(prev =>
@@ -1584,9 +1595,9 @@ export default function App() {
               boxShadow: '0 2px 10px rgba(24, 24, 27, 0.05)'
             }}>
               <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--ink)', margin: '0 0 8px' }}>
-                Basic Overview Only
+                Overview only
               </h2>
-              <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', margin: '0 0 20px', lineHeight: 1.5 }}>
+              <p style={{ fontSize: 'var(--text-15)', color: 'var(--text-secondary)', margin: '0 0 20px', lineHeight: 1.5 }}>
                 Demo preview does not grant access to project blueprints, punch items, documents, or field photos. Sign in with an authorized account to view project records.
               </p>
               <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
@@ -1595,14 +1606,14 @@ export default function App() {
                   className="btn btn-secondary"
                   onClick={() => setActiveModule('dashboard')}
                 >
-                  Back to Overview
+                  Back to overview
                 </button>
                 <button
                   type="button"
                   className="btn btn-primary"
                   onClick={() => { handleLogout(); setPublicView('login'); }}
                 >
-                  Sign In
+                  Sign in
                 </button>
               </div>
             </div>
@@ -1794,6 +1805,8 @@ export default function App() {
             />
           </Suspense>
         )}
+
+        {appToast && <Toast type={appToast.type}>{appToast.message}</Toast>}
 
         {/* Export Project Deliverables Modal (.pdf / .xlsx / .csv) */}
         {isExportModalOpen && (

@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { AlertTriangle, CheckCircle2, Info } from 'lucide-react';
 import { cx } from './Button';
+import { announce } from './announce';
 
 const NOTICE_ICON = { hold: Info, info: Info, danger: AlertTriangle, go: CheckCircle2 };
 
@@ -20,13 +21,22 @@ export function Notice({ tone = 'info', title, className, children, ...rest }) {
 
 const TOAST_ICON = { success: CheckCircle2, error: AlertTriangle, info: Info };
 
-/** Transient status message, announced to screen readers. type: success | error | info */
+/**
+ * Transient status message. type: success | error | info
+ * It is spoken through the shared announcer (errors assertively), so the visible
+ * box itself is not a live region and nothing is read twice.
+ */
 export function Toast({ type = 'success', children }) {
   const Icon = TOAST_ICON[type] || Info;
+  const textRef = useRef(null);
+  const text = typeof children === 'string' ? children : null;
+  useEffect(() => {
+    announce(text ?? textRef.current?.textContent, { assertive: type === 'error' });
+  }, [text, type]);
   return (
-    <div className={cx('ui-toast', `ui-toast--${type}`)} role={type === 'error' ? 'alert' : 'status'} aria-live="polite">
+    <div className={cx('ui-toast', `ui-toast--${type}`)}>
       <Icon size={16} aria-hidden="true" />
-      <span>{children}</span>
+      <span ref={textRef}>{children}</span>
     </div>
   );
 }

@@ -22,7 +22,7 @@
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 4px;
-  font-size: var(--text-13);
+  font-size: var(--text-15);
   color: var(--text-secondary);
 }
 
@@ -55,10 +55,6 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 200ms ease;
-}
-@media (hover: hover) {
-  .photo-tile:hover .photo-tile__img { transform: scale(1.04); }
 }
 .photo-tile__broken {
   display: flex;
@@ -74,9 +70,7 @@
   aspect-ratio: 1 / 1;
   border-radius: var(--radius-chip);
   background: var(--graphite-08);
-  animation: photos-pulse 1.2s ease-in-out infinite alternate;
 }
-@keyframes photos-pulse { to { opacity: 0.55; } }
 
 .photo-tile__overlay {
   position: absolute;
@@ -333,7 +327,3 @@
   .photo-lightbox__nav { display: none; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .photo-tile__img { transition: none; }
-  .photo-tile--skeleton { animation: none; }
-}
