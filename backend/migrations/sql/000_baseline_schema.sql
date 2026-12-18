@@ -1,10 +1,10 @@
 -- 000_baseline_schema.sql
--- The whole schema as of migration 014, generated with pg_dump from a copy of
--- production after 010-014. A new, empty database gets this file and the runner
+-- The whole schema as of migration 015, generated with pg_dump from a copy of
+-- production after 010-015. A new, empty database gets this file and the runner
 -- records every migration up to the version below as applied. A database that
 -- already has tables (production) never runs it: it is recorded there as 000.
 -- SQLite (tests) builds its schema from this file too (database.py).
--- baseline-through: 014
+-- baseline-through: 015
 --
 -- Regenerate after each new migration (see DATABASE_PLAN.md, section S6).
 
@@ -295,11 +295,19 @@ CREATE INDEX idx_companies_parent ON companies USING btree (parent_contractor_id
 
 CREATE INDEX idx_documents_project_id ON documents USING btree (project_id);
 
+CREATE INDEX idx_documents_uploaded_by_id ON documents USING btree (uploaded_by_id) WHERE (uploaded_by_id IS NOT NULL);
+
+CREATE INDEX idx_markups_author_id ON markups USING btree (author_id) WHERE (author_id IS NOT NULL);
+
+CREATE INDEX idx_markups_sheet_id ON markups USING btree (sheet_id);
+
 CREATE INDEX idx_pin_photos_created_at ON pin_photos USING btree (created_at DESC);
 
 CREATE INDEX idx_pin_photos_pin_created ON pin_photos USING btree (pin_id, created_at DESC);
 
 CREATE INDEX idx_pin_photos_pin_id ON pin_photos USING btree (pin_id);
+
+CREATE INDEX idx_pin_photos_uploaded_by_id ON pin_photos USING btree (uploaded_by_id) WHERE (uploaded_by_id IS NOT NULL);
 
 CREATE INDEX idx_pins_assigned_contractor ON pins USING btree (assigned_contractor_id);
 
@@ -313,6 +321,8 @@ CREATE INDEX idx_pins_sheet_id ON pins USING btree (sheet_id);
 
 CREATE INDEX idx_pins_status ON pins USING btree (status);
 
+CREATE INDEX idx_project_members_invited_by ON project_members USING btree (invited_by) WHERE (invited_by IS NOT NULL);
+
 CREATE INDEX idx_project_members_project ON project_members USING btree (project_id);
 
 CREATE INDEX idx_project_members_user_id ON project_members USING btree (user_id);
@@ -325,11 +335,19 @@ CREATE INDEX idx_sheet_versions_sheet_id ON sheet_versions USING btree (sheet_id
 
 CREATE INDEX idx_sheets_project_number ON sheets USING btree (project_id, sheet_number);
 
+CREATE INDEX idx_sheets_uploaded_by ON sheets USING btree (uploaded_by) WHERE (uploaded_by IS NOT NULL);
+
+CREATE INDEX idx_users_approved_by ON users USING btree (approved_by) WHERE (approved_by IS NOT NULL);
+
 CREATE INDEX idx_users_company ON users USING btree (company_id);
 
 CREATE INDEX idx_users_email ON users USING btree (email);
 
 CREATE INDEX idx_users_invitation_token ON users USING btree (invitation_token);
+
+CREATE INDEX idx_users_invited_by ON users USING btree (invited_by) WHERE (invited_by IS NOT NULL);
+
+CREATE INDEX idx_users_rejected_by ON users USING btree (rejected_by) WHERE (rejected_by IS NOT NULL);
 
 CREATE INDEX idx_users_status ON users USING btree (status);
 
