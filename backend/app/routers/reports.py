@@ -44,7 +44,7 @@ def _load_scoped_sheets_and_pins(
     """Load sheets and pins filtered to the requested pin, sheet, or floor scope."""
     if pin_id:
         pin = execute_one(
-            "SELECT * FROM pins WHERE CAST(id AS TEXT)=:pid AND CAST(project_id AS TEXT)=:proj",
+            "SELECT * FROM pins WHERE id=:pid AND project_id=:proj",
             {"pid": pin_id, "proj": project_id},
         )
         if not pin:
@@ -54,17 +54,17 @@ def _load_scoped_sheets_and_pins(
         pins = [pin]
         sid = pin.get("sheet_id")
         sheets = (
-            execute_query("SELECT * FROM sheets WHERE CAST(id AS TEXT)=:sid", {"sid": sid})
+            execute_query("SELECT * FROM sheets WHERE id=:sid", {"sid": sid})
             if sid
             else []
         )
         return sheets, pins
 
     if sheet_id:
-        sheets = execute_query("SELECT * FROM sheets WHERE CAST(id AS TEXT)=:id", {"id": sheet_id})
+        sheets = execute_query("SELECT * FROM sheets WHERE id=:id", {"id": sheet_id})
     else:
         sheets = execute_query(
-            "SELECT * FROM sheets WHERE CAST(project_id AS TEXT)=:pid ORDER BY sheet_number ASC",
+            "SELECT * FROM sheets WHERE project_id=:pid ORDER BY sheet_number ASC",
             {"pid": project_id},
         )
         if building_id:
@@ -82,7 +82,7 @@ def _load_scoped_sheets_and_pins(
             ]
 
     pins = execute_query(
-        "SELECT * FROM pins WHERE CAST(project_id AS TEXT)=:pid ORDER BY item_number ASC",
+        "SELECT * FROM pins WHERE project_id=:pid ORDER BY item_number ASC",
         {"pid": project_id},
     )
     if sheet_id or building_id or floor_level:
@@ -168,7 +168,7 @@ async def export_annotated_pdf(
     sheets, pins = _load_scoped_sheets_and_pins(project_id, current_user, sheetId, buildingId, floorLevel, pinId)
 
     markups = execute_query(
-        "SELECT m.* FROM markups m JOIN sheets s ON CAST(s.id AS TEXT)=CAST(m.sheet_id AS TEXT) WHERE CAST(s.project_id AS TEXT)=:pid",
+        "SELECT m.* FROM markups m JOIN sheets s ON s.id=m.sheet_id WHERE s.project_id=:pid",
         {"pid": project_id},
     )
 
@@ -236,8 +236,8 @@ def export_excel(
     members = execute_query(
         """SELECT u.id, u.name, u.email, u.role, u.company, u.company_id
            FROM users u
-           JOIN project_members pm ON CAST(pm.user_id AS TEXT)=CAST(u.id AS TEXT)
-           WHERE CAST(pm.project_id AS TEXT)=:pid""",
+           JOIN project_members pm ON pm.user_id=u.id
+           WHERE pm.project_id=:pid""",
         {"pid": project_id},
     )
     xlsx_bytes = generate_project_excel(project, pins, sheets, members)

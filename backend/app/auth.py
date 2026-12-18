@@ -40,7 +40,7 @@ USER_AUTH_SELECT = """
            u.status, u.trade, u.must_reset_password,
            c.type AS company_type
     FROM users u
-    LEFT JOIN companies c ON CAST(c.id AS TEXT) = CAST(u.company_id AS TEXT)
+    LEFT JOIN companies c ON c.id = u.company_id
 """
 
 
@@ -275,7 +275,7 @@ def _user_from_local_token(raw_token: str) -> Optional[dict]:
     user = None
     user_id = decoded.get("id")
     if user_id:
-        user = execute_one(f"{USER_AUTH_SELECT} WHERE CAST(u.id AS TEXT)=:id", {"id": str(user_id)})
+        user = execute_one(f"{USER_AUTH_SELECT} WHERE u.id=:id", {"id": str(user_id)})
     if not user and decoded.get("email"):
         user = execute_one(
             f"{USER_AUTH_SELECT} WHERE LOWER(u.email)=LOWER(:email)", {"email": decoded.get("email")}

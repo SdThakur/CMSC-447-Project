@@ -1,4 +1,5 @@
 """routers/projects.py — CRUD /api/projects + members"""
+import json
 import uuid
 from datetime import datetime, timezone, timedelta
 
@@ -7,6 +8,7 @@ from pydantic import BaseModel
 from typing import Optional
 
 from ..auth import get_current_user
+from ..services.export import _format_project_address
 from ..database import execute_query, execute_one, execute_write, add_audit_log, get_audit_logs, settings
 from ..permissions import can_user_access_project, has_permission
 from ..sio import sio
@@ -18,9 +20,25 @@ router = APIRouter(prefix="/api/projects", tags=["projects"])
 # List
 # ---------------------------------------------------------------------------
 
+def address_json(address):
+    """projects.address is JSON (jsonb in Postgres), shaped like {"line1": ..., "city": ...}."""
+    if not address:
+        return None
+    if isinstance(address, dict):
+        return json.dumps(address)
+    return json.dumps({"line1": str(address).strip()})
+
+
+def _project_out(project):
+    """A project as the API returns it: the address as one line of text."""
+    if not project:
+        return project
+    return {**project, "address": _format_project_address(project.get("address"))}
+
+
 @router.get("")
 def list_projects(current_user: dict = Depends(get_current_user)):
-    all_projects = execute_query("SELECT * FROM projects ORDER BY created_at DESC")
+    all_projects = [_project_out(p) for p in execute_query("SELECT * FROM projects ORDER BY created_at DESC")]
     if current_user.get("is_demo"):
         return [p for p in all_projects if can_user_access_project(current_user, str(p["id"]))]
     if current_user.get("role") in ("admin", "owner"):
@@ -48,7 +66,7 @@ def get_project(project_id: str, current_user: dict = Depends(get_current_user))
     if not can_user_access_project(current_user, project_id):
         raise HTTPException(403, "Access forbidden: You do not have permission to view this project.")
 
-    project = execute_one("SELECT * FROM projects WHERE id=:id", {"id": project_id})
+    project = _project_out(execute_one("SELECT * FROM projects WHERE id=:id", {"id": project_id}))
     if not project:
         raise HTTPException(404, "Project not found")
 
@@ -56,8 +74,8 @@ def get_project(project_id: str, current_user: dict = Depends(get_current_user))
         """SELECT u.id, u.name, u.email, u.company, u.company_id, u.phone, u.avatar_url,
                   u.role as system_role, pm.role as project_role
            FROM project_members pm
-           JOIN users u ON CAST(u.id AS TEXT) = CAST(pm.user_id AS TEXT)
-           WHERE CAST(pm.project_id AS TEXT)=:pid""",
+           JOIN users u ON u.id = pm.user_id
+           WHERE pm.project_id=:pid""",
         {"pid": project_id},
     )
 
@@ -105,32 +123,22 @@ async def create_project(body: ProjectCreate, current_user: dict = Depends(get_c
         datetime.now(timezone.utc) + timedelta(days=180)
     ).date().isoformat()
 
-    gc_user_id = body.gc_user_id or "usr-1"
-    contractor_company_id = body.contractor_company_id
-    if not contractor_company_id:
-        gc_user = execute_one("SELECT * FROM users WHERE id=:id", {"id": gc_user_id})
-        contractor_company_id = (gc_user or {}).get("company_id", "cmp-gc-1")
+    # Only a contractor and company that exist are stored: both columns are linked.
+    gc_user = execute_one("SELECT id, company_id FROM users WHERE id=:id", {"id": body.gc_user_id}) if body.gc_user_id else None
+    gc_user_id = gc_user["id"] if gc_user else None
+    contractor_company_id = body.contractor_company_id or (gc_user or {}).get("company_id")
+    if contractor_company_id and not execute_one("SELECT id FROM companies WHERE id=:id", {"id": contractor_company_id}):
+        contractor_company_id = None
 
-    if settings.use_postgres:
-        execute_write(
-            """INSERT INTO projects (id,name,code,address,description,client_name,target_completion,
-               gc_user_id,building_id,building_name,status,contractor_company_id,created_at)
-               VALUES (:id,:name,:code,:addr,:desc,:client,:target,:gc,:bldid,:bldname,'active',:ccid,:now)""",
-            dict(id=pid, name=body.name, code=body.code or "PRJ", addr=body.address or "",
-                 desc=body.description or "", client=body.client_name or "", target=target,
-                 gc=gc_user_id, bldid=body.building_id, bldname=body.building_name,
-                 ccid=contractor_company_id, now=now),
-        )
-    else:
-        execute_write(
-            """INSERT INTO projects (id,name,code,address,description,client_name,target_completion,
-               gc_user_id,building_id,building_name,status,contractor_company_id,created_at)
-               VALUES (:id,:name,:code,:addr,:desc,:client,:target,:gc,:bldid,:bldname,'active',:ccid,:now)""",
-            dict(id=pid, name=body.name, code=body.code or "PRJ", addr=body.address or "",
-                 desc=body.description or "", client=body.client_name or "", target=target,
-                 gc=gc_user_id, bldid=body.building_id, bldname=body.building_name,
-                 ccid=contractor_company_id, now=now),
-        )
+    execute_write(
+        """INSERT INTO projects (id,name,code,address,description,client_name,target_completion,
+           gc_user_id,building_id,building_name,status,contractor_company_id,created_at)
+           VALUES (:id,:name,:code,:addr,:desc,:client,:target,:gc,:bldid,:bldname,'active',:ccid,:now)""",
+        dict(id=pid, name=body.name, code=body.code or "PRJ", addr=address_json(body.address),
+             desc=body.description or "", client=body.client_name or "", target=target,
+             gc=gc_user_id, bldid=body.building_id, bldname=body.building_name,
+             ccid=contractor_company_id, now=now),
+    )
 
     # Add creator as member
     execute_write(
@@ -146,7 +154,7 @@ async def create_project(body: ProjectCreate, current_user: dict = Depends(get_c
                   user_company=current_user.get("company"),
                   new_value=body.name, details=f"Project created with code {body.code or 'PRJ'}")
 
-    created = execute_one("SELECT * FROM projects WHERE id=:id", {"id": pid})
+    created = _project_out(execute_one("SELECT * FROM projects WHERE id=:id", {"id": pid}))
     await sio.emit("project:created", created)
     return created
 
@@ -167,12 +175,14 @@ async def update_project(project_id: str, body: dict, current_user: dict = Depen
 
     allowed = ["name", "code", "address", "description", "client_name",
                "target_completion", "building_id", "building_name", "status"]
+    if "address" in body:
+        body["address"] = address_json(body["address"])
     sets = ", ".join(f"{k}=:{k}" for k in allowed if k in body)
     if sets:
         execute_write(f"UPDATE projects SET {sets} WHERE id=:pid",
                       {**{k: body[k] for k in allowed if k in body}, "pid": project_id})
 
-    updated = execute_one("SELECT * FROM projects WHERE id=:id", {"id": project_id})
+    updated = _project_out(execute_one("SELECT * FROM projects WHERE id=:id", {"id": project_id}))
     await sio.emit("project:updated", updated)
     return updated
 
@@ -188,8 +198,8 @@ def get_members(project_id: str, current_user: dict = Depends(get_current_user))
     return execute_query(
         """SELECT u.id, u.name, u.email, u.company, u.company_id, u.role as system_role,
                   pm.role as project_role
-           FROM project_members pm JOIN users u ON CAST(u.id AS TEXT)=CAST(pm.user_id AS TEXT)
-           WHERE CAST(pm.project_id AS TEXT)=:pid""",
+           FROM project_members pm JOIN users u ON u.id=pm.user_id
+           WHERE pm.project_id=:pid""",
         {"pid": project_id},
     )
 

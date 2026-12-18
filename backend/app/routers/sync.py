@@ -12,14 +12,23 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 
 from ..auth import get_current_user
-from ..database import execute_one, execute_write
+from ..database import execute_one, execute_write, insert_numbered_pin
 from ..permissions import can_user_access_project, has_permission
+from ..validation import due_date_value
 
 router = APIRouter(prefix="/api/sync", tags=["sync"])
 logger = logging.getLogger(__name__)
 
 MAX_MUTATIONS = 200
 _VALID_PRIORITY = {"low", "medium", "high", "critical"}
+
+
+def _due(value):
+    """A replayed due date, or None when it isn't a date."""
+    try:
+        return due_date_value(value)
+    except ValueError:
+        return None
 
 
 def _pct(value, default=50.0) -> float:
@@ -39,7 +48,7 @@ def _sync_pin_create(data: dict, user: dict, now: str) -> dict:
     if not project_id or not can_user_access_project(user, project_id):
         return {"id": pin_id, "status": "failed", "error": "No access to this project"}
     sheet = execute_one(
-        "SELECT id FROM sheets WHERE CAST(id AS TEXT)=:sid AND CAST(project_id AS TEXT)=:pid",
+        "SELECT id FROM sheets WHERE id=:sid AND project_id=:pid",
         {"sid": sheet_id, "pid": project_id},
     )
     if not sheet:
@@ -48,14 +57,12 @@ def _sync_pin_create(data: dict, user: dict, now: str) -> dict:
     if not title:
         return {"id": pin_id, "status": "failed", "error": "title is required"}
 
-    if execute_one("SELECT id FROM pins WHERE CAST(id AS TEXT)=:id", {"id": pin_id}):
+    if execute_one("SELECT id FROM pins WHERE id=:id", {"id": pin_id}):
         return {"id": pin_id, "status": "synced"}  # already replayed earlier
 
-    max_num = execute_one("SELECT MAX(item_number) AS mx FROM pins WHERE project_id=:pid", {"pid": project_id})
-    item_number = (int(max_num.get("mx") or 100) if max_num else 100) + 1
     priority = str(data.get("priority") or "medium").lower()
 
-    execute_write(
+    insert_numbered_pin(
         """INSERT INTO pins (id,sheet_id,project_id,item_number,title,description,status,
            priority,discipline,x_pct,y_pct,room_location,due_date,
            created_by_user_id,created_by_name,created_at,updated_at)
@@ -63,15 +70,16 @@ def _sync_pin_create(data: dict, user: dict, now: str) -> dict:
            :due,:created_by,:created_by_name,:now,:now)
            ON CONFLICT (id) DO NOTHING""",
         dict(
-            id=pin_id, sid=sheet_id, pid=project_id, num=item_number, title=title[:300],
+            id=pin_id, sid=sheet_id, pid=project_id, title=title[:300],
             desc=str(data.get("description") or ""),
             status="open",  # new items always start open; status changes go through PATCH /status
             prio=priority if priority in _VALID_PRIORITY else "medium",
             disc=data.get("discipline") or "architectural",
             x=_pct(data.get("x_pct")), y=_pct(data.get("y_pct")),
-            room=data.get("room_location"), due=data.get("due_date"),
+            room=data.get("room_location"), due=_due(data.get("due_date")),
             created_by=user.get("id"), created_by_name=user.get("name"), now=now,
         ),
+        project_id,
     )
     return {"id": pin_id, "status": "synced"}
 

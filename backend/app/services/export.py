@@ -662,7 +662,7 @@ def generate_project_excel(
         ("Project Name", project.get("name", "Project")),
         ("Project Code", project.get("code", "PRJ")),
         ("Client / Owner", project.get("client_name") or "—"),
-        ("Site Address", project.get("address") or "—"),
+        ("Site Address", _format_project_address(project.get("address")) or "—"),
         ("Status", (project.get("status") or "active").upper()),
         ("Target Completion", str(project.get("target_completion") or "—")[:10]),
         ("Exported At", datetime.now().strftime("%Y-%m-%d %H:%M")),

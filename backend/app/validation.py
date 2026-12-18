@@ -1,9 +1,10 @@
 """validation.py — field checks for pin request bodies.
 
-The app stores pin values in more than one spelling ("Open" from the web app,
-"open" or "in_progress" from older clients and the offline sync), so these
-checks compare a normalized form and keep the value the client sent. Anything
-outside the known vocabulary is rejected with 422 instead of being saved.
+Clients send pin values in more than one spelling ("Open" from the web app,
+"open" or "in_progress" from older clients and the offline sync). These checks
+accept any of them and save one canonical form, lower case with underscores
+("in_progress"), which is what the database allows. Anything outside the known
+vocabulary is rejected with 422 instead of being saved.
 """
 from fastapi import HTTPException
 
@@ -23,6 +24,11 @@ def normalize_word(value) -> str:
     return " ".join(str(value).strip().lower().replace("_", " ").split())
 
 
+def canonical_word(value) -> str:
+    """The stored spelling: "In Progress" -> "in_progress"."""
+    return normalize_word(value).replace(" ", "_")
+
+
 def _fail(field: str, message: str):
     raise HTTPException(422, f"{field}: {message}")
 
@@ -34,7 +40,7 @@ def _check_choice(body: dict, field: str, allowed: frozenset, label: str):
     if not isinstance(value, str) or normalize_word(value) not in allowed:
         options = ", ".join(sorted(allowed))
         _fail(field, f"must be a {label} ({options})")
-    body[field] = value.strip()
+    body[field] = canonical_word(value)
 
 
 def _check_text(body: dict, field: str, max_len: int, required: bool = False):
@@ -82,6 +88,28 @@ def validate_pin_status(value) -> str:
     return body["status"]
 
 
+def due_date_value(value):
+    """A due date as stored: "YYYY-MM-DD", or None when blank. Raises ValueError otherwise.
+
+    Accepts a full timestamp too ("2026-12-30T00:00:00Z") and keeps its date part.
+    """
+    from datetime import date
+
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    text = str(value).strip()[:10]
+    return date.fromisoformat(text).isoformat()
+
+
+def _check_due_date(body: dict, field: str):
+    if field not in body:
+        return
+    try:
+        body[field] = due_date_value(body[field])
+    except ValueError:
+        _fail(field, "must be a date (YYYY-MM-DD)")
+
+
 def validate_pin_body(body: dict, *, creating: bool) -> dict:
     """Check the fields of a pin create or update body in place and return it."""
     _check_text(body, "title", MAX_TITLE, required=creating)
@@ -99,4 +127,6 @@ def validate_pin_body(body: dict, *, creating: bool) -> dict:
     _check_percent(body, "x_pct")
     _check_percent(body, "y_pct")
     _check_positive_number(body, "stamp_scale", 10)
+    _check_due_date(body, "due_date")
+    _check_due_date(body, "dueDate")
     return body

@@ -182,33 +182,50 @@ Migration `backend/migrations/sql/009_schema_cleanup_s1.sql`, applied to product
 - Moved to S3: making `(project_id, item_number)` unique. Item numbers are assigned as "highest + 1", so two pins created at the same moment can collide; the save needs a retry before the database can refuse duplicates.
 - Rollback: recreate the four old indexes and drop the six new ones. The removed functions belong to another app and aren't needed.
 
-### S2. Align ID types
-- Convert user-pointing `text` columns to `uuid` (`ALTER ... TYPE uuid USING col::uuid`; all current values are valid UUIDs).
-- Remove the `CAST(... AS TEXT)` workarounds in `routers/sheets.py`, `markups.py`, `pins.py` and `companies.py` so indexes are used.
-- Tests: some fixtures use IDs like `usr-doc-owner-9999`. They must use real UUIDs, because CI runs against Postgres.
+### S2 to S6. Built and tested, waiting for production
+Code and migrations `010` to `014` are on branch `feat/db-s2-s6`. Each was applied, in order, to a restored copy of production (backup taken 18 Dec 2026, before S2), and a second copy went through the exact production sequence below. Result: the same schema as a new database built from the baseline (only Supabase's own `rls_auto_enable` differs), all 4 pins, 5 sheets, 4 users and 39 audit entries kept, and every API route in the smoke test answering correctly.
 
-### S3. Add the foreign keys
-- Make `pins(project_id, item_number)` unique, after the pin-create and offline-sync code retries with the next number when two saves collide.
-- Add each key from section 3 as `NOT VALID` (instant, no table scan), then `VALIDATE CONSTRAINT` (checks existing rows without blocking writes).
-- Code: deleting a user today removes their memberships by hand (`routers/team.py`); the `CASCADE` and `SET NULL` rules make that automatic, so those lines can go.
-- Tests: assert that deleting a pin removes its photos and comments, that deleting a user keeps their pins with the name intact, and that deleting a sheet with pins is refused.
+**Production order.** Each step needs the one before it:
+1. Apply `010` (S2). Safe with the code that's live now.
+2. Merge and deploy the branch. The new code drops the text casts, so it needs step 1 first.
+3. Apply `011` to `014` in order. Each needs the new code: older code saves "Open" and links to people who don't exist, which these refuse.
 
-### S4. Canonical values, dates and JSON
-- Backfill: `UPDATE pins SET status = lower(replace(status, ' ', '_'))`, same for priority; unify audit action names to `UPPER_SNAKE`.
-- Add the `CHECK` constraints, then switch the column types (dates, `jsonb`, boolean).
-- Code: `validation.py` saves canonical values; queries stop parsing JSON text.
+Apply them directly (Supabase SQL or `apply_migration`), each with its `schema_migrations` row. Don't run `python -m migrations.runner` against production before `014` is in: until then 001-008 aren't recorded there, and the runner would replay them. After `014` the runner is safe and finds nothing to do.
 
-### S5. Remove what's unused
-- First PR: stop reading and writing the duplicate columns (`hashed_password`, `full_name`, `comments.text`, `user_id`, `user_name`, `pin_photos.uploaded_by`) and the `/api/subcontractors` endpoints. Deploy.
-- Second PR, after a deploy cycle: drop the columns and tables listed in section 3. Re-run the usage search first:
-  ```powershell
-  git grep -nw -e org_id -e full_name -e hashed_password -- backend/app api frontend/src
-  ```
+**Rollback.** `pg_restore` of the pre-S2 backup (`PunchList_backups/prod_before_s2_2026-12-18.dump`, kept outside the repository) and a redeploy of `main`.
 
-### S6. One owner for the schema
-- Write a baseline migration that matches the final schema, and make `init_db()` only run pending migrations instead of creating and altering tables on every start.
-- Generate the SQLite schema used by tests from the same definitions, so tests and production can't drift.
-- Keep `schema_migrations`; drop `_schema_migrations`.
+### S2. Align ID types (`010_text_ids_s2.sql`)
+- **Changed from the plan:** IDs became `text` everywhere instead of `uuid`. Every other table already used text IDs (`proj-1`, `pin-825c8cb0`). With `uuid` columns, any non-UUID value in a query (`/api/team/not-a-user`) is a database error (500) rather than "not found" (404).
+- `users.id`, `project_members.user_id` and `invited_by`, and `sheets.uploaded_by` changed from `uuid` to `text`; the existing link from memberships to users was dropped and re-added around the change.
+- Removed all 46 `CAST(... AS TEXT)` workarounds, so the indexes on those columns are used.
+
+### S3. Links (`011_foreign_keys_s3.sql`)
+- 25 links from section 3, each added `NOT VALID` then validated. Optional links that pointed at nothing are cleared first (production had none).
+- `pins(project_id, item_number)` is unique. Creating a pin (web app and offline sync) retries with the next number when two saves collide (`insert_numbered_pin`).
+- Code: assignee and company IDs that don't exist are stored as empty instead of failing the save. New projects no longer default their contractor to a hard-coded `usr-1`. Audit entries that name a deleted project are kept without the link. Deleting a user no longer removes their memberships by hand.
+
+### S4. Values, dates and JSON (`012_values_types_s4.sql`)
+- Statuses and priorities are stored lower case with underscores; the API accepts any known spelling and saves that one. The screens get display labels from `normalizePin` (`frontend/src/utils/pinNormalize.js`).
+- The status rules in `permissions.py` compared against `in_progress` while the database held `In Progress`, so subcontractors could never move an item. They work now, and "In review" counts as contractor review.
+- Audit actions are `UPPER_SNAKE`, from any spelling (`audit_action`).
+- Types: `pins.due_date` and `projects.target_completion` are `date`; `role_permissions.permissions_json` and `markups.data` are `jsonb`; `sheet_versions.is_current` is `boolean`.
+- Checks on pin status, priority and position, user role and status, and company type. Company edits answer 422 for an unknown type or parent instead of failing in the database.
+- **Production bugs found and fixed here:** adding a member or a project's creator failed because `project_members.permissions` was required with no default (now `["*"]`, like the existing rows); creating a project failed because `projects.address` is JSON and the code saved an empty string; the Excel export failed on the JSON address. The API now returns the address as one line of text.
+- `pins.assignees`, `watchers`, `start_date` and `end_date` were removed in S5 instead of retyped: only the removed `/api/tasks` routes used them.
+
+### S5. Removed (`013_remove_unused_s5.sql`)
+- 100 columns that no code reads or writes (a word search of the code, plus a check in context for common words), and the empty `subcontractors` table. Production goes from 294 columns to 182.
+- **Changed from the plan:** the whole `/api/tasks` router (`routers/tasks.py`, `services/task_validator.py`) was removed along with `/api/subcontractors`. Nothing calls it, and it wrote values the S4 checks refuse (`Pending`, `P-2`).
+- **Still to do:** rename `documents.uploaded_by` to `uploaded_by_name`; merge `pin_photos.uploaded_by` into `uploaded_by_name`; remove `users.company` once every user has a `company_id`. Each changes what the API returns, so each is its own change.
+
+### S6. Migrations own the schema (`014_migrations_own_schema_s6.sql`, `000_baseline_schema.sql`)
+- `app/migrate.py` applies each file once, in its own transaction, and records it with a checksum. `python -m migrations.runner` calls it.
+- `000_baseline_schema.sql` is the whole schema, generated with `pg_dump` from the migrated copy. An empty database gets it and records everything up to its `baseline-through` version; a database with tables never runs it.
+- `init_db()` no longer creates or alters Postgres tables: it sets up an empty database from the migrations, and otherwise only warns about pending ones. The ~150 lines of startup DDL are gone.
+- The SQLite schema used by tests is built from the same baseline file at startup, so tests run against production's tables, links and checks. A test fails if the baseline falls behind the newest migration.
+- `014` records 001-008 in `schema_migrations` (production got them from the old startup code) and drops `_schema_migrations`. 002-004 create tables no code uses (`rate_limit_log`, `refresh_tokens`, `tags`, `pin_tags`, `notifications`); production never had them and still won't.
+- CI runs the migrations on an empty Postgres and fails if a second run applies anything.
+- **After adding a migration:** apply it to a local copy and regenerate the baseline with `pg_dump --schema-only` (keep only `CREATE`/`ALTER` statements, one per `;`), updating `baseline-through`.
 
 ---
 
@@ -240,5 +257,6 @@ Also: the full backend test suite on SQLite and on CI Postgres, a PDF export, an
 |---|---|
 | What happens when a sheet with pins is deleted? | Refuse (`RESTRICT`). The alternative is to keep the pins without a sheet (`SET NULL`); the PDF report can already list "Items without a sheet". |
 | Stored spelling of status and priority? | Lower-case with underscores; labels are a display concern. |
+| ID column type? | `text` everywhere (S2). The plan said `uuid`; text matches every other table and turns a bad ID into "not found" instead of a database error. |
 | Should the browser read Supabase tables directly? | No. Keep row-level security on with no policies, so only the backend can read data. Revisit only if realtime subscriptions from the browser are needed. |
 | Keep `users.company` text? | Only until every user has a `company_id`, then remove it. |

@@ -83,7 +83,7 @@ def list_documents(
     if project_id:
         if not can_user_access_project(current_user, project_id):
             raise HTTPException(403, "Access forbidden for this project.")
-        conditions.append("CAST(project_id AS TEXT)=:pid")
+        conditions.append("project_id=:pid")
         params["pid"] = str(project_id)
     if category and category.lower() != "all":
         conditions.append("LOWER(category) = LOWER(:cat)")

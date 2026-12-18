@@ -22,7 +22,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query
 
 from ..auth import get_current_user, sanitize_avatar_url
-from ..database import execute_query, execute_one, execute_write, add_audit_log, get_audit_logs, settings
+from ..database import execute_query, execute_one, execute_write, insert_numbered_pin, add_audit_log, get_audit_logs, settings
 from ..validation import validate_pin_body, validate_pin_status
 from ..permissions import can_user_access_project, can_user_access_pin, has_permission, validate_status_transition
 from ..services.cache import cache
@@ -220,9 +220,9 @@ def _resolve_assignment_fields(
     cid = str(contractor_id).strip() if contractor_id else None
     sid = str(subcontractor_id).strip() if subcontractor_id else None
 
-    assignee_user = execute_one("SELECT id, name, company FROM users WHERE CAST(id AS TEXT)=:id", {"id": uid}) if uid else None
-    sub_company = execute_one("SELECT id, name FROM companies WHERE CAST(id AS TEXT)=:id", {"id": sid}) if sid else None
-    con_company = execute_one("SELECT id, name FROM companies WHERE CAST(id AS TEXT)=:id", {"id": cid}) if cid else None
+    assignee_user = execute_one("SELECT id, name, company FROM users WHERE id=:id", {"id": uid}) if uid else None
+    sub_company = execute_one("SELECT id, name FROM companies WHERE id=:id", {"id": sid}) if sid else None
+    con_company = execute_one("SELECT id, name FROM companies WHERE id=:id", {"id": cid}) if cid else None
 
     resolved_assignee_name = (assignee_user or {}).get("name") or _clean_assignee_name(raw_assignee_name)
     resolved_sub_name = (sub_company or {}).get("name") or _clean_assignee_name(raw_subcontractor_name)
@@ -237,12 +237,14 @@ def _resolve_assignment_fields(
     if not resolved_sub_name and resolved_company and resolved_company != resolved_con_name:
         resolved_sub_name = resolved_company
 
+    # Only IDs of people and companies that exist are stored: the database links
+    # these columns to users and companies. A stale ID keeps its typed name only.
     return {
-        "assigned_to_user_id": uid,
+        "assigned_to_user_id": assignee_user["id"] if assignee_user else None,
         "assigned_to_name": resolved_assignee_name,
-        "assigned_contractor_id": cid,
+        "assigned_contractor_id": con_company["id"] if con_company else None,
         "assigned_contractor_name": resolved_con_name,
-        "assigned_subcontractor_id": sid,
+        "assigned_subcontractor_id": sub_company["id"] if sub_company else None,
         "assigned_subcontractor_name": resolved_sub_name,
         "assigned_to_company": resolved_company,
     }
@@ -389,7 +391,7 @@ def get_pin(pin_id: str, current_user: dict = Depends(get_current_user)):
     photos = [_normalize_photo_row(ph) for ph in raw_photos]
     comments = execute_query(
         """SELECT c.*, u.name as author_name, u.role as author_role, u.avatar_url as author_avatar, u.company as author_company
-           FROM comments c LEFT JOIN users u ON CAST(u.id AS TEXT)=CAST(c.author_id AS TEXT)
+           FROM comments c LEFT JOIN users u ON u.id=c.author_id
            WHERE c.pin_id=:pid ORDER BY c.created_at ASC""",
         {"pid": pin_id},
     )
@@ -416,7 +418,7 @@ async def create_pin(body: dict, current_user: dict = Depends(get_current_user))
     if not sheet_id:
         raise HTTPException(400, "sheet_id is required: please select a building and floor with an uploaded blueprint.")
     sheet = execute_one(
-        "SELECT id, file_path, image_url, image_path FROM sheets WHERE CAST(id AS TEXT)=:sid AND CAST(project_id AS TEXT)=:pid",
+        "SELECT id, file_path, image_url, image_path FROM sheets WHERE id=:sid AND project_id=:pid",
         {"sid": str(sheet_id), "pid": str(project_id)},
     )
     if not sheet:
@@ -428,8 +430,6 @@ async def create_pin(body: dict, current_user: dict = Depends(get_current_user))
     if not title:
         raise HTTPException(400, "title is required")
 
-    max_num = execute_one("SELECT MAX(item_number) as mx FROM pins WHERE project_id=:pid", {"pid": project_id})
-    item_number = (int(max_num.get("mx") or 100) if max_num else 100) + 1
     pin_id = f"pin-{uuid.uuid4().hex[:8]}"
     now = datetime.now(timezone.utc).isoformat()
 
@@ -454,7 +454,7 @@ async def create_pin(body: dict, current_user: dict = Depends(get_current_user))
 
     stamp = body.get("stamp_initials") or (_initials_from_company(company_name) if company_name else body.get("discipline", "PL")[:2].upper())
 
-    execute_write(
+    item_number = insert_numbered_pin(
         """INSERT INTO pins (id,sheet_id,project_id,item_number,title,description,status,priority,
            discipline,x_pct,y_pct,grid_location,room_location,due_date,assigned_to_user_id,assigned_to_name,
            assigned_to_company,created_by_user_id,created_by_name,assigned_contractor_id,assigned_contractor_name,
@@ -462,7 +462,7 @@ async def create_pin(body: dict, current_user: dict = Depends(get_current_user))
            stamp_scale,created_at,updated_at)
            VALUES (:id,:sid,:pid,:num,:title,:desc,:status,:prio,:disc,:x,:y,:grid,:room,:due,:uid,:uname,
            :company,:created_by,:created_by_name,:cid,:cname,:scid,:scname,:root,:stamp,:scale,:now,:now)""",
-        dict(id=pin_id, sid=sheet_id, pid=project_id, num=item_number, title=title,
+        dict(id=pin_id, sid=sheet_id, pid=project_id, title=title,
              desc=body.get("description", ""), status=body.get("status", "open"),
              prio=body.get("priority", "medium"), disc=body.get("discipline", "architectural"),
              x=body.get("x_pct", 50), y=body.get("y_pct", 50),
@@ -473,6 +473,7 @@ async def create_pin(body: dict, current_user: dict = Depends(get_current_user))
              cid=resolved_assign["assigned_contractor_id"], cname=resolved_assign["assigned_contractor_name"],
              scid=resolved_assign["assigned_subcontractor_id"], scname=resolved_assign["assigned_subcontractor_name"],
              root=body.get("root_cause"), stamp=stamp, scale=float(body.get("stamp_scale") or 1.0), now=now),
+        project_id,
     )
 
     add_audit_log("CREATED", project_id=project_id, pin_id=pin_id,
@@ -869,7 +870,7 @@ async def add_comment(pin_id: str, body: dict, current_user: dict = Depends(get_
     invalidate_project_photos_cache(pin.get("project_id"))
     comment = execute_one(
         """SELECT c.*, u.name as author_name, u.role as author_role, u.avatar_url as author_avatar, u.company as author_company
-           FROM comments c LEFT JOIN users u ON CAST(u.id AS TEXT)=CAST(c.author_id AS TEXT) WHERE c.id=:id""",
+           FROM comments c LEFT JOIN users u ON u.id=c.author_id WHERE c.id=:id""",
         {"id": comment_id},
     )
     if comment and not comment.get("author_name"):

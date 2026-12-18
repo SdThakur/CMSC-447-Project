@@ -4,6 +4,28 @@
  * across Dashboard, BlueprintViewer, QuickSearchModal, and exports.
  */
 
+import { sentenceCase } from './activityFormat';
+
+// The API stores statuses as 'in_progress'; the screens compare against these labels.
+const STATUS_LABEL = {
+  open: 'Open',
+  assigned: 'Open',
+  in_progress: 'In Progress',
+  in_review: 'In Review',
+  submitted_for_contractor_review: 'In Review',
+  submitted_for_admin_review: 'In Review',
+  resolved: 'Resolved',
+  closed: 'Resolved',
+  rejected: 'Rejected',
+};
+
+/** 'in_progress' or 'In progress' -> 'In Progress'; unknown values pass through. */
+export function displayPinStatus(status) {
+  if (!status) return 'Open';
+  const key = String(status).trim().toLowerCase().replace(/[\s-]+/g, '_');
+  return STATUS_LABEL[key] || status;
+}
+
 function cleanText(val) {
   if (val == null) return '';
   return String(val).trim();
@@ -106,7 +128,7 @@ export function normalizePinHistoryEntry(h) {
   const byName = cleanText(h.user_name || h.by) || 'System';
   return {
     ...h,
-    action: h.action || 'Activity',
+    action: sentenceCase(h.action || 'Activity'),
     by: byName,
     user_name: byName,
     details: cleanText(h.details),
@@ -138,6 +160,7 @@ export function normalizePin(pin) {
 
   return {
     ...pin,
+    status: displayPinStatus(pin.status),
     assigned_to_name: canonicalPerson || null,
     assigned_subcontractor_name: subcontractorName || pin.assigned_subcontractor_name || null,
     assigned_contractor_name: contractorName || pin.assigned_contractor_name || null,
