@@ -5,6 +5,7 @@ import BlueprintViewer from '../components/BlueprintViewer';
 import PhotosPage from '../components/PhotosPage';
 import { normalizePin } from '../utils/pinNormalize';
 import { api } from '../services/api';
+import { expectNoSeriousA11yIssues } from '../test/axe';
 
 describe('Progress Photos, Discussions & API Auth', () => {
   beforeEach(() => {
@@ -269,5 +270,31 @@ describe('Progress Photos, Discussions & API Auth', () => {
     fireEvent.click(compare);
     expect(screen.getByAltText('Before: Cracked tile').getAttribute('src')).toBe('https://example.com/before.jpg');
     expect(screen.getByAltText('After: Cracked tile').getAttribute('src')).toBe('https://example.com/after.jpg');
+  });
+});
+
+describe('Viewer and Photos accessibility', () => {
+  const sheet = { id: 'sht-1', sheet_number: 'A-101', image_url: 'https://example.com/sheet.png', name: 'Ground Floor' };
+  const pin = normalizePin({
+    id: 'pin-201', sheet_id: 'sht-1', item_number: 201, title: 'Loose handrail', status: 'open',
+    priority: 'high', discipline: 'carpentry', x_pct: 40, y_pct: 60, photos: [], comments: [],
+  });
+
+  it('viewer with the pin drawer open has no serious accessibility issues', async () => {
+    const { container } = render(
+      <BlueprintViewer
+        sheets={[sheet]} activeSheet={sheet} onSelectSheet={vi.fn()} punchItems={[pin]}
+        selectedPinId="pin-201" onSelectPin={vi.fn()} onCloseDrawer={vi.fn()}
+        onUpdatePunchStatus={vi.fn()} onHydratePin={vi.fn()} onAddComment={vi.fn()} onUploadPinPhoto={vi.fn()}
+        currentUser={{ id: 'u1', name: 'Test Admin', role: 'admin' }}
+      />
+    );
+    await expectNoSeriousA11yIssues(container);
+  });
+
+  it('photos page has no serious accessibility issues', async () => {
+    const withPhoto = { ...pin, photos: [{ id: 'ph-1', url: 'https://example.com/a.jpg', type: 'issue', caption: 'Handrail', created_at: '2026-12-01T10:00:00Z' }] };
+    const { container } = render(<PhotosPage project={{ id: 'p' }} punchItems={[withPhoto]} onSelectPunchById={vi.fn()} />);
+    await expectNoSeriousA11yIssues(container);
   });
 });

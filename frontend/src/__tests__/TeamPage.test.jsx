@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import TeamPage from '../components/TeamPage';
 import { api } from '../services/api';
+import { expectNoSeriousA11yIssues } from '../test/axe';
 
 vi.mock('../services/api', () => ({
   api: {
@@ -147,5 +148,11 @@ describe('TeamPage Component — 6 Canonical Roles & Onboarding', () => {
     await waitFor(() => expect(api.deleteTeamMember).toHaveBeenCalledWith('u3'));
     expect(await screen.findByText('Server said no')).toBeInTheDocument();
     expect(screen.getByText('Cara Arch')).toBeInTheDocument();
+  });
+
+  it('has no serious accessibility issues', async () => {
+    const { container } = render(<TeamPage currentUser={adminUser} projects={sampleProjects} />);
+    await screen.findAllByText(/./);
+    await expectNoSeriousA11yIssues(container);
   });
 });

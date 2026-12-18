@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import LandingPage from '../components/LandingPage';
 import { api } from '../services/api';
+import { expectNoSeriousA11yIssues } from '../test/axe';
 
 vi.mock('../services/api', () => ({
   api: { getDemoStatus: vi.fn() },
@@ -59,5 +60,12 @@ describe('LandingPage', () => {
     fireEvent.click(q);
     expect(q).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText(/A general contractor or admin approves it/i)).toBeVisible();
+  });
+});
+
+describe('LandingPage accessibility', () => {
+  it('has no serious accessibility issues', async () => {
+    const { container } = renderLanding();
+    await expectNoSeriousA11yIssues(container);
   });
 });

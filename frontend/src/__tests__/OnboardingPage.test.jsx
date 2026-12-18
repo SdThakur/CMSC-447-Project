@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import OnboardingPage from '../components/OnboardingPage';
 import { api } from '../services/api';
+import { expectNoSeriousA11yIssues } from '../test/axe';
 
 vi.mock('../services/api', () => ({
   api: {
@@ -110,5 +111,13 @@ describe('OnboardingPage Component', () => {
       });
       expect(screen.getByText(/Password set/i)).toBeInTheDocument();
     });
+  });
+});
+
+describe('OnboardingPage accessibility', () => {
+  it('has no serious accessibility issues', async () => {
+    const { container } = render(<OnboardingPage token={null} />);
+    await screen.findByText(/This link is incomplete/i);
+    await expectNoSeriousA11yIssues(container);
   });
 });
