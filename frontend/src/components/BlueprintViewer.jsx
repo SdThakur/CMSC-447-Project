@@ -1,9 +1,8 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   ZoomIn,
   ZoomOut,
   Maximize2,
-  MapPin,
   Ruler,
   Layers as LayersIcon,
   X,
@@ -19,6 +18,7 @@ import {
   ChevronRight,
   AlertCircle,
   Plus,
+  MapPinPlus,
   Upload,
   RefreshCw,
   Download,
@@ -35,6 +35,10 @@ import { computeGridLocation } from '../utils/blueprintCoords';
 import { resolvePinAssignee, fetchAssignablePartners, normalizePinComment, normalizePinHistoryEntry } from '../utils/pinNormalize';
 import { api } from '../services/api';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import usePanZoom from '../hooks/usePanZoom';
+
+// Room kept clear for the floating HUD when fitting the sheet
+const VIEWER_INSETS = { top: 72, right: 84, bottom: 56, left: 16 };
 
 const DISCIPLINE_TO_TRADE = {
   architectural: 'AC',
@@ -89,7 +93,6 @@ export default function BlueprintViewer({
   requestedTool = null,
   onToolConsumed
 }) {
-  const containerRef = useRef(null);
   const pdfCanvasRef = useRef(null);
   const [pdfRendered, setPdfRendered] = useState(false);
   const [imageLoadFailed, setImageLoadFailed] = useState(false);
@@ -223,10 +226,33 @@ export default function BlueprintViewer({
     return () => { isCurrent = false; };
   }, [activeSheet, pdfUrl]);
 
-  // Pan & Zoom state
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
+  // Pan & zoom: one shared engine with the location picker (hooks/usePanZoom.js).
+  // Refits only when a different sheet is shown, never when the same sheet is
+  // re-sent by a live update; wheel zoom is proportional and limited.
+  const sheetWidth = activeSheet?.dimensions?.width || 1400;
+  const sheetHeight = activeSheet?.dimensions?.height || 900;
+  const {
+    containerRef,
+    view,
+    smooth: smoothZoom,
+    limits: zoomRange,
+    setView,
+    zoomBy,
+    panTo,
+    fit: fitSheet,
+    clientToContentPct,
+  } = usePanZoom({
+    contentWidth: sheetWidth,
+    contentHeight: sheetHeight,
+    fitKey: activeSheet?.id,
+    // Room for the floating HUD: 72px top bar, 84px right toolbar, 56px bottom chips
+    insets: VIEWER_INSETS,
+    ignoreWheelSelector: '.slide-over-drawer, .drawer-backdrop, .floating-hud, .glass-hud, [data-no-canvas-zoom]',
+  });
+  const zoom = view.zoom;
+  const pan = useMemo(() => ({ x: view.x, y: view.y }), [view.x, view.y]);
   const [isPanning, setIsPanning] = useState(false);
+  const [dropHint, setDropHint] = useState('');
   const [startPan, setStartPan] = useState({ x: 0, y: 0 });
   const activePointersRef = useRef(new Map());
   const pinchStartDistRef = useRef(null);
@@ -241,6 +267,7 @@ export default function BlueprintViewer({
 
   // Tool states
   const [activeTool, setActiveTool] = useState('select'); // 'select' | 'dropPin' | 'measure'
+  useEffect(() => { if (activeTool !== 'dropPin') setDropHint(''); }, [activeTool]);
 
   useEffect(() => {
     if (requestedTool) {
@@ -303,45 +330,8 @@ export default function BlueprintViewer({
     : [];
   const selectedPin = punchItems.find(p => p.id === selectedPinId);
 
-  // Reset zoom & pan to fit sheet on mount or sheet change
-  const handleFitToSheet = useCallback(() => {
-    if (!containerRef.current) return;
-    const { clientWidth, clientHeight } = containerRef.current;
-    const sheetW = activeSheet?.dimensions?.width || 1400;
-    const sheetH = activeSheet?.dimensions?.height || 900;
-    // Reserve room for the floating HUD: 72px top bar, 84px right toolbar, 56px bottom chips
-    const insets = { top: 72, right: 84, bottom: 56, left: 16 };
-    const availW = Math.max(clientWidth - insets.left - insets.right, 120);
-    const availH = Math.max(clientHeight - insets.top - insets.bottom, 120);
-    const initialScale = Math.min(availW / sheetW, availH / sheetH, 1.2);
-    setZoom(initialScale);
-    setPan({
-      x: insets.left + (availW - sheetW * initialScale) / 2,
-      y: insets.top + (availH - sheetH * initialScale) / 2
-    });
-  }, [activeSheet]);
-
-  useEffect(() => {
-    handleFitToSheet();
-  }, [activeSheet, handleFitToSheet]);
-
-  const zoomAtClientPoint = useCallback((factor, clientX = null, clientY = null) => {
-    const container = containerRef.current;
-    if (!container) return;
-    const rect = container.getBoundingClientRect();
-    const px = clientX !== null ? clientX - rect.left : rect.width / 2;
-    const py = clientY !== null ? clientY - rect.top : rect.height / 2;
-
-    setZoom((prevZoom) => {
-      const nextZoom = Math.min(Math.max(prevZoom * factor, 0.25), 5.0);
-      const ratio = nextZoom / prevZoom;
-      setPan((prevPan) => ({
-        x: px - (px - prevPan.x) * ratio,
-        y: py - (py - prevPan.y) * ratio,
-      }));
-      return nextZoom;
-    });
-  }, []);
+  const handleFitToSheet = useCallback(() => fitSheet({ animate: true }), [fitSheet]);
+  const zoomAtClientPoint = zoomBy;
 
   // Tapping a pin group zooms in 2x around it (x, y are container coordinates)
   const handleZoomToGroup = useCallback((x, y) => {
@@ -368,15 +358,7 @@ export default function BlueprintViewer({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeTool, zoomAtClientPoint, handleFitToSheet]);
 
-  // Mouse wheel zoom (ignore scrolling inside drawer, backdrop, or HUD overlays)
-  const handleWheel = (e) => {
-    if (e.target.closest('.slide-over-drawer, .drawer-backdrop, .floating-hud, .glass-hud, [data-no-canvas-zoom]')) {
-      return;
-    }
-    e.preventDefault();
-    const zoomFactor = e.deltaY < 0 ? 1.15 : 0.87;
-    zoomAtClientPoint(zoomFactor, e.clientX, e.clientY);
-  };
+  // Wheel zoom is handled by usePanZoom (native, non-passive listener).
 
   // Double click to zoom in (disabled during pin/measure placement so clicks don't jump)
   const handleDoubleClick = (e) => {
@@ -435,7 +417,7 @@ export default function BlueprintViewer({
     if (activePointersRef.current.size === 2 && pinchStartDistRef.current) {
       const pts = Array.from(activePointersRef.current.values());
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-      const nextZoom = Math.min(Math.max(pinchStartZoomRef.current * (dist / pinchStartDistRef.current), 0.25), 5.0);
+      const nextZoom = Math.min(Math.max(pinchStartZoomRef.current * (dist / pinchStartDistRef.current), zoomRange.min), zoomRange.max);
       // Keep the sheet point under the starting midpoint under the fingers' current midpoint
       const rect = containerRef.current.getBoundingClientRect();
       const mid0 = pinchStartMidRef.current;
@@ -444,8 +426,7 @@ export default function BlueprintViewer({
       const z0 = pinchStartZoomRef.current;
       const sheetX = (mid0.x - rect.left - p0.x) / z0;
       const sheetY = (mid0.y - rect.top - p0.y) / z0;
-      setZoom(nextZoom);
-      setPan({ x: mid.x - rect.left - sheetX * nextZoom, y: mid.y - rect.top - sheetY * nextZoom });
+      setView({ zoom: nextZoom, x: mid.x - rect.left - sheetX * nextZoom, y: mid.y - rect.top - sheetY * nextZoom });
       return;
     }
 
@@ -472,7 +453,7 @@ export default function BlueprintViewer({
           return;
         }
       }
-      setPan({ x: e.clientX - startPan.x, y: e.clientY - startPan.y });
+      panTo(e.clientX - startPan.x, e.clientY - startPan.y);
     }
   };
 
@@ -507,19 +488,19 @@ export default function BlueprintViewer({
   // Drop-pin creation on click
   const handleCanvasDropPin = (e) => {
     if (!hasCapability(currentUser?.role, 'dropPins') || !onCreatePinAtCoords) return;
-    const rect = containerRef.current.getBoundingClientRect();
-    const sheetW = activeSheet.dimensions?.width || 1400;
-    const sheetH = activeSheet.dimensions?.height || 900;
-    const mouseX = (e.clientX - rect.left - pan.x) / zoom;
-    const mouseY = (e.clientY - rect.top - pan.y) / zoom;
-
-    const xPct = parseFloat(((mouseX / sheetW) * 100).toFixed(1));
-    const yPct = parseFloat(((mouseY / sheetH) * 100).toFixed(1));
+    // Percent of the drawing itself; a click off the drawing places nothing
+    // (the API refuses positions outside 0-100 only after the form is filled).
+    const spot = clientToContentPct(e.clientX, e.clientY);
+    if (!spot) {
+      setDropHint('Click on the drawing to place the pin.');
+      return;
+    }
+    setDropHint('');
 
     onCreatePinAtCoords({
-      x_pct: xPct,
-      y_pct: yPct,
-      gridLocation: cursorCoords.grid,
+      x_pct: spot.x_pct,
+      y_pct: spot.y_pct,
+      gridLocation: computeGridLocation(spot.x_pct, spot.y_pct),
       sheetId: activeSheet.id,
       sheetNumber: activeSheet.number
     });
@@ -706,7 +687,6 @@ export default function BlueprintViewer({
   return (
     <div
       ref={containerRef}
-      onWheel={handleWheel}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -738,7 +718,7 @@ export default function BlueprintViewer({
           top: 0,
           transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
           transformOrigin: '0 0',
-          transition: isPanning ? 'none' : 'transform 80ms ease-out',
+          transition: smoothZoom && !isPanning ? 'transform 160ms ease-out' : 'none',
           boxShadow: '0 20px 60px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08)',
           backgroundColor: '#FFFFFF',
           width: activeSheet?.dimensions?.width || 1400,
@@ -1077,7 +1057,7 @@ export default function BlueprintViewer({
       {activeTool === 'dropPin' && (
         <div className="viewer-mode floating-hud" role="status" data-no-canvas-zoom>
           <Crosshair size={16} aria-hidden="true" />
-          <span>Tap the sheet to drop a pin</span>
+          <span>{dropHint || 'Tap the drawing where the new punch item goes'}</span>
           <button type="button" className="viewer-mode__cancel" onClick={() => setActiveTool('select')}>
             Cancel
           </button>
@@ -1096,11 +1076,12 @@ export default function BlueprintViewer({
           <IconButton
             size="lg"
             className="viewer-tools__toggle"
-            label="Drop pin"
+            label="New punch here"
+            title="New punch here: click the drawing to place it"
             aria-pressed={activeTool === 'dropPin'}
             onClick={() => setActiveTool(activeTool === 'dropPin' ? 'select' : 'dropPin')}
           >
-            <MapPin size={20} aria-hidden="true" />
+            <MapPinPlus size={20} aria-hidden="true" />
           </IconButton>
         )}
 
@@ -1301,7 +1282,7 @@ export default function BlueprintViewer({
             </div>
 
             {/* Drawer Scrollable Content */}
-            <div style={{ flex: 1, overflowY: 'auto', padding: '20px 24px' }}>
+            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', padding: '20px 24px' }}>
               {/* Title & Description */}
               <h2 style={{ fontSize: 17, fontWeight: 700, letterSpacing: '-0.015em', color: 'var(--ink)', lineHeight: 1.35, marginBottom: 6 }}>
                 {selectedPin.title}
