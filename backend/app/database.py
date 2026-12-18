@@ -252,8 +252,8 @@ CREATE TABLE IF NOT EXISTS role_permissions (
 );
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 CREATE INDEX IF NOT EXISTS idx_project_members_user_id ON project_members(user_id);
-CREATE INDEX IF NOT EXISTS idx_sheets_project_id ON sheets(project_id);
-CREATE INDEX IF NOT EXISTS idx_pins_project_id ON pins(project_id);
+CREATE INDEX IF NOT EXISTS idx_sheets_project_number ON sheets(project_id, sheet_number);
+CREATE INDEX IF NOT EXISTS idx_pins_project_item ON pins(project_id, item_number);
 CREATE INDEX IF NOT EXISTS idx_pins_sheet_id ON pins(sheet_id);
 CREATE INDEX IF NOT EXISTS idx_pins_status ON pins(status);
 CREATE INDEX IF NOT EXISTS idx_pins_assigned_user ON pins(assigned_to_user_id);
@@ -262,10 +262,13 @@ CREATE INDEX IF NOT EXISTS idx_pin_photos_pin_created ON pin_photos(pin_id, crea
 CREATE INDEX IF NOT EXISTS idx_pin_photos_created_at ON pin_photos(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_comments_pin_id ON comments(pin_id);
 CREATE INDEX IF NOT EXISTS idx_comments_author_id ON comments(author_id);
-CREATE INDEX IF NOT EXISTS idx_audit_logs_project_id ON audit_logs(project_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_project_created ON audit_logs(project_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_pin_id ON audit_logs(pin_id);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_documents_project_id ON documents(project_id);
+CREATE INDEX IF NOT EXISTS idx_companies_parent ON companies(parent_contractor_id);
+CREATE INDEX IF NOT EXISTS idx_users_company ON users(company_id);
+CREATE INDEX IF NOT EXISTS idx_comments_parent ON comments(parent_id);
 """
 
 
@@ -463,8 +466,8 @@ CREATE TABLE IF NOT EXISTS role_permissions (
     updated_at TEXT DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_project_members_user_id ON project_members(user_id);
-CREATE INDEX IF NOT EXISTS idx_sheets_project_id ON sheets(project_id);
-CREATE INDEX IF NOT EXISTS idx_pins_project_id ON pins(project_id);
+CREATE INDEX IF NOT EXISTS idx_sheets_project_number ON sheets(project_id, sheet_number);
+CREATE INDEX IF NOT EXISTS idx_pins_project_item ON pins(project_id, item_number);
 CREATE INDEX IF NOT EXISTS idx_pins_sheet_id ON pins(sheet_id);
 CREATE INDEX IF NOT EXISTS idx_pins_status ON pins(status);
 CREATE INDEX IF NOT EXISTS idx_pins_assigned_user ON pins(assigned_to_user_id);
@@ -474,10 +477,13 @@ CREATE INDEX IF NOT EXISTS idx_pin_photos_created_at ON pin_photos(created_at DE
 CREATE INDEX IF NOT EXISTS idx_comments_pin_id ON comments(pin_id);
 CREATE INDEX IF NOT EXISTS idx_comments_author_id ON comments(author_id);
 CREATE INDEX IF NOT EXISTS idx_markups_sheet_id ON markups(sheet_id);
-CREATE INDEX IF NOT EXISTS idx_audit_logs_project_id ON audit_logs(project_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_project_created ON audit_logs(project_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_pin_id ON audit_logs(pin_id);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_documents_project_id ON documents(project_id);
+CREATE INDEX IF NOT EXISTS idx_companies_parent ON companies(parent_contractor_id);
+CREATE INDEX IF NOT EXISTS idx_users_company ON users(company_id);
+CREATE INDEX IF NOT EXISTS idx_comments_parent ON comments(parent_id);
 """
 
 
