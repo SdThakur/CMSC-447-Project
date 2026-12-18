@@ -337,7 +337,7 @@ export default function NewPunchModal({
       buildingName: selectedBuildingObj?.name || matchedSheet.building_name || '',
       floorLevel: floorLevel || matchedSheet.floor_level || '',
       title: title.trim(),
-      description: description.trim() || 'Visual defect flagged during field punch walk.',
+      description: description.trim(),
       trade,
       discipline: (tr?.name || 'Architectural').toLowerCase(),
       stamp_initials: trade,
