@@ -278,11 +278,11 @@ export default function TeamPage({ currentUser, projects = [] }) {
           inviteToken: res.invitation_token
         });
       } else {
-        showToast('success', `Account for ${createdMember.name} created successfully.`);
+        showToast('success', `Account created for ${createdMember.name}.`);
       }
     } catch (err) {
       console.error('Error provisioning member:', err);
-      showToast('error', err.message || 'Failed to provision user account.');
+      showToast('error', err.message || 'Couldn’t create the account. Check the email isn’t already in use, then try again.');
     }
   };
 
@@ -290,7 +290,7 @@ export default function TeamPage({ currentUser, projects = [] }) {
   const handleApproveMember = async (member) => {
     try {
       const updated = await api.approveTeamMember(member.id);
-      showToast('success', `${member.name} has been approved.`);
+      showToast('success', `${member.name} approved.`);
       setTeamMembers(prev => {
         const copy = { ...prev };
         for (const k of Object.keys(copy)) {
@@ -299,7 +299,7 @@ export default function TeamPage({ currentUser, projects = [] }) {
         return copy;
       });
     } catch (err) {
-      showToast('error', err.message || 'Approval failed.');
+      showToast('error', err.message || `Couldn’t approve ${member.name}. Check your connection and try again.`);
     }
   };
 
@@ -312,7 +312,7 @@ export default function TeamPage({ currentUser, projects = [] }) {
     if (!rejectionTarget) return;
     try {
       const updated = await api.rejectTeamMember(rejectionTarget.id, rejectionReason);
-      showToast('info', `${rejectionTarget.name}'s account was rejected.`);
+      showToast('info', `${rejectionTarget.name}’s request rejected.`);
       setTeamMembers(prev => {
         const copy = { ...prev };
         for (const k of Object.keys(copy)) {
@@ -322,14 +322,14 @@ export default function TeamPage({ currentUser, projects = [] }) {
       });
       setRejectionTarget(null);
     } catch (err) {
-      showToast('error', err.message || 'Rejection failed.');
+      showToast('error', err.message || 'Couldn’t reject the request. Check your connection and try again.');
     }
   };
 
   const handleSuspendMember = async (member) => {
     try {
       const updated = await api.suspendTeamMember(member.id);
-      showToast('info', `${member.name}'s account is now suspended.`);
+      showToast('info', `${member.name} suspended.`);
       setTeamMembers(prev => {
         const copy = { ...prev };
         for (const k of Object.keys(copy)) {
@@ -338,14 +338,14 @@ export default function TeamPage({ currentUser, projects = [] }) {
         return copy;
       });
     } catch (err) {
-      showToast('error', err.message || 'Suspension failed.');
+      showToast('error', err.message || `Couldn’t suspend ${member.name}. Check your connection and try again.`);
     }
   };
 
   const handleReactivateMember = async (member) => {
     try {
       const updated = await api.reactivateTeamMember(member.id);
-      showToast('success', `${member.name}'s account access has been restored.`);
+      showToast('success', `${member.name} reactivated.`);
       setTeamMembers(prev => {
         const copy = { ...prev };
         for (const k of Object.keys(copy)) {
@@ -354,7 +354,7 @@ export default function TeamPage({ currentUser, projects = [] }) {
         return copy;
       });
     } catch (err) {
-      showToast('error', err.message || 'Reactivation failed.');
+      showToast('error', err.message || `Couldn’t reactivate ${member.name}. Check your connection and try again.`);
     }
   };
 
@@ -367,9 +367,9 @@ export default function TeamPage({ currentUser, projects = [] }) {
         inviteUrl,
         inviteToken: res.invitation_token
       });
-      showToast('success', `New invitation link generated for ${member.name}.`);
+      showToast('success', `New invite link ready for ${member.name}.`);
     } catch (err) {
-      showToast('error', err.message || 'Failed to generate invitation.');
+      showToast('error', err.message || 'Couldn’t make a new invite link. Check your connection and try again.');
     }
   };
 
@@ -506,7 +506,7 @@ export default function TeamPage({ currentUser, projects = [] }) {
               icon={<Plus size={16} strokeWidth={2.4} aria-hidden="true" />}
               onClick={() => handleOpenAddModal(provisionRole)}
             >
-              {roleFilter !== 'all' ? `Provision ${ROLE_LABELS[roleFilter] || 'Member'}` : 'Provision Member'}
+              {roleFilter !== 'all' ? `Add ${(ROLE_LABELS[roleFilter] || 'member').toLowerCase()}` : 'Add member'}
             </Button>
           )}
         </div>

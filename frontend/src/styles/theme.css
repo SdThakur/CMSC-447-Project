@@ -405,7 +405,6 @@ button:disabled {
 .btn-error:hover:not(:disabled),
 .btn-crimson:hover:not(:disabled) {
   background-color: #B91C1C;
-  transform: translateY(-1px);
 }
 .btn-error:active:not(:disabled),
 .btn-crimson:active:not(:disabled) {
@@ -679,14 +678,13 @@ button:disabled {
   z-index: 100;
   display: flex;
   flex-direction: column;
-  animation: slideInDrawer var(--ease-drawer);
+  --enter-x: 32px;
+  --enter-y: 0;
+
+  animation: surface-in var(--ease-drawer);
   border-left: 1px solid var(--border);
 }
 
-@keyframes slideInDrawer {
-  from { transform: translateX(100%); }
-  to { transform: translateX(0); }
-}
 
 .drawer-backdrop {
   position: fixed;
@@ -694,12 +692,29 @@ button:disabled {
   background: rgba(24, 24, 27, 0.4);
   backdrop-filter: blur(3px);
   z-index: 90;
-  animation: fadeIn 200ms ease;
 }
 
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+/* ── Motion (DESIGN_PLAN D6) ───────────────────────────────────────────
+   Three movements only, each answering something the person did:
+   1. pin drop          sheet-pin-drop (viewer/PinLayer.css)
+   2. surface opening   surface-in: dialogs, sheets, drawers and popovers.
+                        Set --enter-x / --enter-y / --enter-scale to steer it.
+   3. toast             toast-in
+   Plus ui-spin for loading indicators. The reduced-motion rule at the end of
+   this file turns all of them off. */
+@keyframes surface-in {
+  from {
+    opacity: 0;
+    transform: translate(var(--enter-x, 0), var(--enter-y, 8px)) scale(var(--enter-scale, 1));
+  }
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(12px); }
+}
+
+@keyframes ui-spin {
+  to { transform: rotate(360deg); }
 }
 
 /* Form inputs & controls (figma-designer 5-state system) */
@@ -900,7 +915,6 @@ button:disabled {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  animation: fadeIn 180ms ease;
 }
 
 .modal-card {
@@ -912,19 +926,9 @@ button:disabled {
   max-width: 580px;
   max-height: 90vh;
   overflow-y: auto;
-  animation: modalScale 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: surface-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@keyframes modalScale {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
 
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
@@ -1139,6 +1143,12 @@ button:disabled {
 }
 
 @media (pointer: coarse) {
+  /* Fingers, gloves: 44 px is the floor for anything you can tap (DESIGN_PLAN D6) */
+  button,
+  select,
+  input:not([type='checkbox'], [type='radio'], [type='range']),
+  [role='button'],
+  [role='tab'],
   .btn,
   .select-field,
   .input-field,

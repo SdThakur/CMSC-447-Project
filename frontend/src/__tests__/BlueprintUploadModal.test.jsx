@@ -16,7 +16,7 @@ describe('BlueprintUploadModal Component', () => {
       />
     );
 
-    expect(screen.getByText('Upload Building Blueprint')).toBeInTheDocument();
+    expect(screen.getByText('Upload drawings')).toBeInTheDocument();
     expect(screen.getByDisplayValue('Administration Building')).toBeInTheDocument();
     expect(screen.getByDisplayValue('1st Floor')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Ingest Blueprint/i })).toBeDisabled();
@@ -34,8 +34,8 @@ describe('BlueprintUploadModal Component', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: /Upload Latest Version/i }));
-    expect(screen.getByText('Upload Latest Blueprint Version')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /New version of a sheet/i }));
+    expect(screen.getByText('Upload a new version')).toBeInTheDocument();
     expect(screen.getByDisplayValue('Rev 2')).toBeInTheDocument();
   });
 });

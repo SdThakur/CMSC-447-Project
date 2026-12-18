@@ -2,6 +2,9 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import '@fontsource-variable/archivo/wdth.css';
 import App from './App';
+import { initAnnouncer } from './ui/announce';
+
+initAnnouncer();
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -38,10 +41,10 @@ class ErrorBoundary extends React.Component {
             textAlign: 'center'
           }}>
             <h2 style={{ fontSize: 20, fontWeight: 700, marginBottom: 8, color: '#DC2626' }}>
-              Field Ops Notice
+              Something went wrong
             </h2>
             <p style={{ fontSize: 14, color: '#52525B', marginBottom: 20 }}>
-              An unexpected issue occurred while rendering the workspace.
+              The page hit an error and stopped. Reload to continue; changes saved on this device are kept.
             </p>
             <pre style={{
               fontSize: 12,
@@ -68,7 +71,7 @@ class ErrorBoundary extends React.Component {
                 cursor: 'pointer'
               }}
             >
-              Reload Application
+              Reload page
             </button>
           </div>
         </div>

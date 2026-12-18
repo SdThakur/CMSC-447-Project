@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   Download,
@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { api } from '../services/api';
 import { sheetMatchesBuildingAndFloor } from '../data/umbcBuildings';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import './ExportModal.css';
 
 const EXPORT_OPTIONS = [
@@ -63,19 +64,14 @@ export default function ExportModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSheet?.id, selectedBuildingId, selectedFloorId, sheets.length]);
 
-  useEffect(() => {
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape' && !isExporting) onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose, isExporting]);
+  const panelRef = useRef(null);
+  useFocusTrap(panelRef, true, { onEscape: () => { if (!isExporting) onClose(); } });
 
   const selectedOption = EXPORT_OPTIONS.find((opt) => opt.id === exportType) || EXPORT_OPTIONS[0];
 
   const handleTriggerExport = async () => {
     if (!project?.id) {
-      setExportError('No active project selected.');
+      setExportError('Choose a project before exporting.');
       return;
     }
 
@@ -91,7 +87,7 @@ export default function ExportModal({
       });
       onClose();
     } catch (err) {
-      setExportError(err.message || 'Export failed. Please try again.');
+      setExportError(err.message || 'Couldn’t build the export. Check your connection and try again.');
     } finally {
       setIsExporting(false);
     }
@@ -105,14 +101,14 @@ export default function ExportModal({
       aria-label="Export project deliverables"
       onClick={(e) => e.target === e.currentTarget && !isExporting && onClose()}
     >
-      <div className="modal-card export-modal-card">
+      <div className="modal-card export-modal-card" ref={panelRef}>
         <div className="export-modal-header">
           <div className="export-modal-title-group">
             <div className="export-modal-badge">
               <Download size={16} aria-hidden="true" />
             </div>
             <div style={{ minWidth: 0 }}>
-              <h3 className="export-modal-title">Export Deliverables</h3>
+              <h3 className="export-modal-title">Export</h3>
               <div className="export-modal-subtitle">
                 Current project: {project?.name || 'Active Project'} ({project?.code || 'PRJ'})
               </div>

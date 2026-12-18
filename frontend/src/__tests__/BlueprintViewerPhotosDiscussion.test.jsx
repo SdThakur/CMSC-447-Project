@@ -74,7 +74,7 @@ describe('Progress Photos, Discussions & API Auth', () => {
     );
 
     expect(onHydratePin).toHaveBeenCalledWith('pin-101');
-    expect(screen.getByText('Progress & Field Photos (1)')).toBeInTheDocument();
+    expect(screen.getByText('Photos (1)')).toBeInTheDocument();
     expect(screen.getByAltText('Clamp installed on bay 2')).toBeInTheDocument();
 
     expect(screen.getByText('Discussion (1)')).toBeInTheDocument();

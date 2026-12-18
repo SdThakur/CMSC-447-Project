@@ -772,6 +772,11 @@ def init_db():
                     """))
                     conn.commit()
     except Exception as e:
+        if settings.use_postgres and os.getenv("VERCEL"):
+            # Never swap in an empty SQLite file on the deployed site: every real
+            # account would look like a wrong password. Fail so the logs show why.
+            print(f"❌ PostgreSQL connection failed on Vercel: {e}")
+            raise
         if settings.use_postgres:
             print(f"⚠️  PostgreSQL connection failed ({e}). Falling back to local SQLite engine...")
             settings.DATABASE_URL = ""

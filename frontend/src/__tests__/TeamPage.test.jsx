@@ -79,7 +79,7 @@ describe('TeamPage Component — 6 Canonical Roles & Onboarding', () => {
     const archTab = await waitFor(() => document.getElementById('team-container-architect'));
     fireEvent.click(archTab);
 
-    fireEvent.click(screen.getByRole('button', { name: /Provision Architect \/ Engineer/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Add architect \/ engineer/i }));
 
     fireEvent.change(screen.getByLabelText(/Full Name/i), { target: { value: 'Grace Architect' } });
     fireEvent.change(screen.getByLabelText(/Work Email/i), { target: { value: 'grace@design.com' } });

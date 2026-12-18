@@ -34,8 +34,8 @@ describe('AppShell Component', () => {
     );
 
     expect(screen.getByText('Search pins, sheets…')).toBeInTheDocument();
-    expect(screen.getByLabelText('New Punch Item')).toBeInTheDocument();
-    expect(screen.queryByText('New Punch')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('New punch item')).toBeInTheDocument();
+    expect(screen.queryByText('New punch')).not.toBeInTheDocument();
     expect(screen.getByText('Workspace Content')).toBeInTheDocument();
   });
 
@@ -46,7 +46,7 @@ describe('AppShell Component', () => {
     fireEvent.click(menuBtn);
 
     expect(screen.getByLabelText('Collapse main menu')).toBeInTheDocument();
-    expect(screen.getByText('New Punch')).toBeInTheDocument();
+    expect(screen.getByText('New punch')).toBeInTheDocument();
     expect(screen.getByText('Workspace')).toBeInTheDocument();
     expect(screen.getByText('Manage')).toBeInTheDocument();
   });
@@ -62,7 +62,7 @@ describe('AppShell Component', () => {
       />
     );
 
-    fireEvent.click(screen.getByLabelText('New Punch Item'));
+    fireEvent.click(screen.getByLabelText('New punch item'));
     expect(onNewPunch).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByLabelText('Search pins, sheets, and punch items'));
@@ -83,7 +83,7 @@ describe('AppShell Component', () => {
 
   it('hides New Punch compose button when onNewPunch is omitted (sub_contractor / owner)', () => {
     render(<AppShell {...defaultProps} onNewPunch={undefined} />);
-    expect(screen.queryByLabelText('New Punch Item')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('New punch item')).not.toBeInTheDocument();
   });
 
   it('filters buildings, selects via Enter, and picks a floor in BuildingFloorSelector', () => {

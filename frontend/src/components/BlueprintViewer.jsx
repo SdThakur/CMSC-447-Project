@@ -34,6 +34,7 @@ import { renderPdfToCanvas } from '../services/pdfRenderer';
 import { computeGridLocation } from '../utils/blueprintCoords';
 import { resolvePinAssignee, fetchAssignablePartners, normalizePinComment, normalizePinHistoryEntry } from '../utils/pinNormalize';
 import { api } from '../services/api';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 
 const DISCIPLINE_TO_TRADE = {
   architectural: 'AC',
@@ -577,6 +578,10 @@ export default function BlueprintViewer({
     measureDistFeet = `${feet}' - 0"`;
   }
 
+  // The details drawer is modal: focus moves in, stays in, and Escape closes it.
+  const drawerRef = useRef(null);
+  useFocusTrap(drawerRef, Boolean(selectedPin), { onEscape: () => onCloseDrawer?.() });
+
   // Empty State: No blueprint available for this floor yet
   if (!activeSheet) {
     return (
@@ -682,7 +687,7 @@ export default function BlueprintViewer({
               }}
             >
               <Upload size={15} strokeWidth={2.2} aria-hidden="true" />
-              <span>Upload Blueprint for {selectedFloor || 'Floor'}</span>
+              <span>Upload a drawing for {selectedFloor || 'Floor'}</span>
             </button>
           )}
 
@@ -1164,7 +1169,7 @@ export default function BlueprintViewer({
         {showLegend && (
           <div className="viewer-legend__panel" id="viewer-legend-panel">
             {tradesOnSheetList.length === 0 ? (
-              <p className="viewer-legend__empty">No punch items on this sheet yet.</p>
+              <p className="viewer-legend__empty">No punch items on this sheet yet. Use Drop pin to add one.</p>
             ) : (
               <ul className="viewer-legend__list">
                 {tradesOnSheetList.map((t) => (
@@ -1222,7 +1227,11 @@ export default function BlueprintViewer({
             onWheel={(e) => e.stopPropagation()}
           />
           <div
+            ref={drawerRef}
             className="slide-over-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Punch item ${selectedPin.item_number != null ? `#${selectedPin.item_number} ` : ''}${selectedPin.title || ''}`.trim()}
             data-no-canvas-zoom="true"
             onWheel={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
@@ -1368,7 +1377,7 @@ export default function BlueprintViewer({
                   <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                     <Camera size={15} color="var(--amber-hover)" aria-hidden="true" />
                     <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink)' }}>
-                      Progress &amp; Field Photos ({selectedPin.photos ? selectedPin.photos.length : 0})
+                      Photos ({selectedPin.photos ? selectedPin.photos.length : 0})
                     </span>
                   </div>
 
@@ -1394,7 +1403,7 @@ export default function BlueprintViewer({
                       ) : (
                         <Upload size={13} aria-hidden="true" />
                       )}
-                      <span>{isUploadingPhoto ? 'Uploading…' : 'Upload Photo'}</span>
+                      <span>{isUploadingPhoto ? 'Uploading…' : 'Add photo'}</span>
                     </button>
                   )}
 
@@ -1563,11 +1572,11 @@ export default function BlueprintViewer({
                       gap: 4
                     }}
                   >
-                    <span style={{ fontWeight: 600, color: 'var(--ink)' }}>No progress photos attached yet</span>
-                    <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                    <span style={{ fontWeight: 600, color: 'var(--ink)' }}>No photos yet</span>
+                    <span style={{ fontSize: 'var(--text-15)', color: 'var(--text-muted)' }}>
                       {canUploadPhotos
-                        ? 'Click here or use Upload Photo above to document site progress'
-                        : 'Field photos uploaded by project staff will appear here'}
+                        ? 'Add a photo to show the issue or the fix'
+                        : 'Photos added by the team show up here'}
                     </span>
                   </button>
                 )}
@@ -1576,7 +1585,7 @@ export default function BlueprintViewer({
               {/* Activity Timeline */}
               <div style={{ marginBottom: 22 }}>
                 <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink)', marginBottom: 10 }}>
-                  Audit History &amp; Timeline
+                  History
                 </div>
                 {selectedPin.history && selectedPin.history.length > 0 ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -1625,7 +1634,7 @@ export default function BlueprintViewer({
                     );
                   })}
                   {(!selectedPin.comments || selectedPin.comments.length === 0) && (
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>No comments recorded yet.</div>
+                    <div style={{ fontSize: 'var(--text-15)', color: 'var(--text-muted)' }}>No comments yet. Add one below to ask a question or note progress.</div>
                   )}
                 </div>
 
@@ -1735,7 +1744,7 @@ export default function BlueprintViewer({
                     style={{ flex: 1, height: 40, borderRadius: 8 }}
                   >
                     <Check size={16} strokeWidth={2.5} />
-                    <span>{selectedPin.status === 'Resolved' ? 'Reopen Punch' : 'Mark Resolved'}</span>
+                    <span>{selectedPin.status === 'Resolved' ? 'Reopen' : 'Mark resolved'}</span>
                   </button>
                 )}
 
@@ -1755,7 +1764,7 @@ export default function BlueprintViewer({
                       cursor: 'pointer'
                     }}
                   >
-                    <span>{isReassigning ? 'Cancel' : 'Reassign Trade'}</span>
+                    <span>{isReassigning ? 'Cancel' : 'Reassign'}</span>
                   </button>
                 )}
 
@@ -1777,7 +1786,7 @@ export default function BlueprintViewer({
                       alignItems: 'center',
                       gap: 6
                     }}
-                    title="Upload Latest Revision for this Sheet"
+                    title="Upload a new version of this sheet"
                   >
                     <RefreshCw size={14} />
                     <span>Revision</span>
