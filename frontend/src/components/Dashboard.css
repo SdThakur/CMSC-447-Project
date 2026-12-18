@@ -4,8 +4,13 @@
    ========================================================================== */
 
 .dashboard-container {
+  flex: 1;
+  min-height: 0;
   height: 100%;
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
   padding: 24px 28px 40px;
   background: var(--vellum);
   display: flex;
@@ -13,6 +18,9 @@
   gap: 20px;
   box-sizing: border-box;
 }
+/* The page scrolls, so its sections keep their full height instead of being
+   squeezed to the window and clipped by their own overflow: hidden. */
+.dashboard-container > * { flex-shrink: 0; }
 
 /* ── Header ─────────────────────────────────────────────────────────────── */
 .dashboard-header {
@@ -209,10 +217,11 @@
 }
 
 /* ── Table ──────────────────────────────────────────────────────────────── */
+/* Scrolls sideways only when the table is wider than the card; the page
+   itself scrolls the rows, so there is no second vertical scroll box. */
 .dashboard-table-scroll {
-  max-height: 640px;
-  overflow: auto;
-  overscroll-behavior: contain;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 .dashboard-table { min-width: 760px; }
 .dashboard-table tbody tr { cursor: pointer; }
@@ -488,7 +497,6 @@ button.activity-time:hover { color: var(--graphite); }
   .dashboard-search { width: 100%; }
 
   /* Rows become two-line cards: number + title, then trade, priority, status */
-  .dashboard-table-scroll { max-height: none; }
   .dashboard-table { min-width: 0; }
   .dashboard-table thead { display: none; }
   .dashboard-table tbody tr:not(.ui-table__full) {

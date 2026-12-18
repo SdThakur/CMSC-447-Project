@@ -1280,3 +1280,46 @@
   .user-menu__trigger,
   .search-pill { width: 44px; min-width: 44px; }
 }
+
+/* ── New punch on small screens (the rail and its button are hidden) ───── */
+.mobile-new-punch {
+  display: none;
+  position: absolute;
+  right: 16px;
+  /* Above the bottom tab bar (56px) and the phone's home indicator */
+  bottom: calc(56px + 16px + env(safe-area-inset-bottom, 0px));
+  z-index: 45;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 20px 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--hivis);
+  color: var(--graphite);
+  font: inherit;
+  font-weight: 700;
+  font-size: var(--text-15, 15px);
+  box-shadow: 0 6px 18px rgba(24, 24, 27, 0.22), 0 1px 3px rgba(24, 24, 27, 0.18);
+  cursor: pointer;
+}
+.mobile-new-punch:hover { background: var(--hivis-hover); }
+.mobile-new-punch:active { transform: translateY(1px); }
+.mobile-new-punch:focus-visible { outline: 3px solid var(--blueline, #1D4ED8); outline-offset: 3px; }
+
+@media (max-width: 820px) {
+  .mobile-new-punch { display: inline-flex; }
+  /* Room under the last item so it can scroll clear of the button */
+  .has-mobile-new-punch .page-container,
+  .has-mobile-new-punch .dashboard-container {
+    padding-bottom: calc(52px + 32px + env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (max-width: 380px) {
+  /* Icon only on the narrowest phones; the accessible name stays */
+  .mobile-new-punch { width: 56px; height: 56px; padding: 0; justify-content: center; }
+  .mobile-new-punch__label { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mobile-new-punch:active { transform: none; }
+}
