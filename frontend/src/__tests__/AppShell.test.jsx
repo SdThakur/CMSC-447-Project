@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import AppShell from '../components/AppShell';
 import { expectNoSeriousA11yIssues } from '../test/axe';
 
@@ -27,27 +27,29 @@ describe('AppShell Component', () => {
     onLogout: vi.fn(),
   };
 
+  const rail = (container) => within(container.querySelector('.desktop-rail'));
+
   it('renders full-width topbar with search pill and collapsed icon rail by default', () => {
-    render(
+    const { container } = render(
       <AppShell {...defaultProps}>
         <div>Workspace Content</div>
       </AppShell>
     );
 
     expect(screen.getByText('Search pins and sheets')).toBeInTheDocument();
-    expect(screen.getByLabelText('New punch item')).toBeInTheDocument();
-    expect(screen.queryByText('New punch')).not.toBeInTheDocument();
+    expect(rail(container).getByLabelText('New punch item')).toBeInTheDocument();
+    expect(rail(container).queryByText('New punch')).not.toBeInTheDocument();
     expect(screen.getByText('Workspace Content')).toBeInTheDocument();
   });
 
   it('expands the left rail when the topbar hamburger button is clicked', () => {
-    render(<AppShell {...defaultProps} />);
+    const { container } = render(<AppShell {...defaultProps} />);
 
     const menuBtn = screen.getByLabelText('Expand main menu');
     fireEvent.click(menuBtn);
 
     expect(screen.getByLabelText('Collapse main menu')).toBeInTheDocument();
-    expect(screen.getByText('New punch')).toBeInTheDocument();
+    expect(rail(container).getByText('New punch')).toBeInTheDocument();
     expect(screen.getByText('Workspace')).toBeInTheDocument();
     expect(screen.getByText('Manage')).toBeInTheDocument();
   });
@@ -55,7 +57,7 @@ describe('AppShell Component', () => {
   it('triggers onNewPunch and onOpenQuickSearch from shell controls', () => {
     const onNewPunch = vi.fn();
     const onOpenQuickSearch = vi.fn();
-    render(
+    const { container } = render(
       <AppShell
         {...defaultProps}
         onNewPunch={onNewPunch}
@@ -63,7 +65,7 @@ describe('AppShell Component', () => {
       />
     );
 
-    fireEvent.click(screen.getByLabelText('New punch item'));
+    fireEvent.click(rail(container).getByLabelText('New punch item'));
     expect(onNewPunch).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Search pins and sheets' }));
@@ -80,6 +82,18 @@ describe('AppShell Component', () => {
 
     fireEvent.click(screen.getByRole('menuitem', { name: /Sign out/i }));
     expect(onLogout).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the small-screen New punch button on work pages, not on Settings', () => {
+    const onNewPunch = vi.fn();
+    const { container, rerender } = render(<AppShell {...defaultProps} onNewPunch={onNewPunch} />);
+    const fab = container.querySelector('.mobile-new-punch');
+    expect(fab).not.toBeNull();
+    fireEvent.click(fab);
+    expect(onNewPunch).toHaveBeenCalledTimes(1);
+
+    rerender(<AppShell {...defaultProps} onNewPunch={onNewPunch} activeModule="settings" />);
+    expect(container.querySelector('.mobile-new-punch')).toBeNull();
   });
 
   it('hides New Punch compose button when onNewPunch is omitted (sub_contractor / owner)', () => {

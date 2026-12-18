@@ -1,8 +1,8 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback } from 'react';
 import {
   HardHat,
-  LayoutDashboard,
-  Layers,
+  ListChecks,
+  Map as MapIcon,
   FileText,
   Camera,
   Users,
@@ -14,7 +14,7 @@ import {
   RefreshCw,
   Bell,
   Menu,
-  Plus,
+  MapPinPlus,
   LogOut,
   Building2,
   CheckCircle2,
@@ -31,10 +31,13 @@ import './AppShell.css';
 /* ------------------------------------------------------------------ */
 
 const NAV_WORKSPACE = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'dashboard', label: 'Dashboard', icon: ListChecks },
   { id: 'documents', label: 'Documents', icon: FileText },
   { id: 'photos', label: 'Photos', icon: Camera }
 ];
+
+// Pages that show the floating New punch button on small screens
+const MOBILE_NEW_PUNCH_PAGES = ['dashboard', 'documents', 'photos'];
 
 const NAV_MANAGE = [
   { id: 'team', label: 'Team', icon: Users },
@@ -514,7 +517,7 @@ function BuildingFloorSelector({
               aria-expanded={open}
               title={`Select level in ${selected.name}`}
             >
-              <Layers size={14} className="sel-btn__icon" aria-hidden="true" />
+              <MapIcon size={14} className="sel-btn__icon" aria-hidden="true" />
               <span className="sel-btn__value">
                 <span>{selectedFloorId || 'Select level'}</span>
                 <ChevronDown size={13} className="sel-btn__chevron" color="var(--text-muted)" aria-hidden="true" />
@@ -777,6 +780,9 @@ export default function AppShell({
   );
 
   const mobileItems = [...NAV_WORKSPACE, ...NAV_MANAGE];
+  // Below 820px the rail (and its New punch button) is hidden, so the action
+  // floats above the tab bar instead. The viewer has its own "New punch here" tool.
+  const showMobileNewPunch = Boolean(onNewPunch) && MOBILE_NEW_PUNCH_PAGES.includes(activeModule);
 
   const handleNewPunch = () => {
     if (onNewPunch) onNewPunch();
@@ -879,7 +885,7 @@ export default function AppShell({
                 title="New punch item"
                 aria-label="New punch item"
               >
-                <Plus size={20} strokeWidth={2.4} aria-hidden="true" />
+                <MapPinPlus size={20} strokeWidth={2.2} aria-hidden="true" />
                 {!isRailCollapsed && <span className="rail__compose-label">New punch</span>}
               </button>
             </div>
@@ -938,8 +944,20 @@ export default function AppShell({
           )}
         </aside>
 
-        <div className="shell-main">
+        <div className={`shell-main${showMobileNewPunch ? ' has-mobile-new-punch' : ''}`}>
           <main className="shell-content">{children}</main>
+
+          {showMobileNewPunch && (
+            <button
+              type="button"
+              className="mobile-new-punch"
+              onClick={handleNewPunch}
+              aria-label="New punch item"
+            >
+              <MapPinPlus size={22} strokeWidth={2.2} aria-hidden="true" />
+              <span className="mobile-new-punch__label">New punch</span>
+            </button>
+          )}
 
           {/* Mobile bottom tab bar (<820px) */}
           <nav className="mobile-tab-bar" aria-label="Main">
