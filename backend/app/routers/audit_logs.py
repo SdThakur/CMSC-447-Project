@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from ..auth import get_current_user
-from ..database import execute_query, execute_write
+from ..database import audit_action, execute_query, execute_write, write_audit_log
 from ..permissions import can_user_access_project, has_permission
 from ..sio import STAFF_ROOM, sio
 
@@ -131,28 +131,13 @@ async def record_audit_log(
     action_str = payload.action or "Action Recorded"
     category_str = payload.category or "Status"
 
-    sql = """
-        INSERT INTO audit_logs (
-            id, project_id, pin_id, user_id, user_name, user_role, user_company,
-            action, old_value, new_value, details, created_at
-        ) VALUES (
-            :id, :pid, :pin, :uid, :uname, :urole, :ucomp,
-            :action, NULL, :target, :details, :now
-        )
-    """
-    execute_write(sql, {
-        "id": log_id,
-        "pid": project_id_str,
-        "pin": pin_id_str,
-        "uid": current_user.get("id", "user"),
-        "uname": actor_name,
-        "urole": actor_role,
-        "ucomp": actor_company,
-        "action": action_str,
-        "target": target_str,
-        "details": payload.details or "",
-        "now": now
+    write_audit_log({
+        "id": log_id, "project_id": project_id_str, "pin_id": pin_id_str,
+        "user_id": current_user.get("id", "user"), "user_name": actor_name, "user_role": actor_role,
+        "user_company": actor_company, "action": action_str, "old_value": None,
+        "new_value": target_str, "details": payload.details or "", "created_at": now,
     })
+    action_str = audit_action(action_str)
 
     log_entry = {
         "id": log_id,

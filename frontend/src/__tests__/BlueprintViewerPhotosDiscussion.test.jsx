@@ -82,7 +82,7 @@ describe('Progress Photos, Discussions & API Auth', () => {
     expect(screen.getByText(/Owner Rep \(owner\)/i)).toBeInTheDocument();
     expect(screen.getByText('Please verify UL listing before closeout.')).toBeInTheDocument();
 
-    expect(screen.getByText('PHOTO_UPLOADED')).toBeInTheDocument();
+    expect(screen.getByText('Photo uploaded')).toBeInTheDocument();
     expect(screen.getByText(/by Satya Thakur/i)).toBeInTheDocument();
 
     // Failed comment submit shows error banner and preserves typed draft

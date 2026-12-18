@@ -48,6 +48,18 @@ def list_subcontractors(company_id: str, current_user: dict = Depends(get_curren
     )
 
 
+COMPANY_TYPES = ("owner", "contractor", "subcontractor")
+
+
+def _check_company_fields(body: dict) -> None:
+    """422 for values the database would refuse: an unknown type or a parent that doesn't exist."""
+    if body.get("type") is not None and body["type"] not in COMPANY_TYPES:
+        raise HTTPException(422, "type: must be owner, contractor or subcontractor")
+    parent = body.get("parent_contractor_id")
+    if parent and not execute_one("SELECT id FROM companies WHERE id=:id", {"id": parent}):
+        raise HTTPException(422, "parent_contractor_id: no company has this ID")
+
+
 @router.post("", status_code=201)
 async def create_company(body: CompanyCreate, current_user: dict = Depends(get_current_user)):
     if not has_permission(current_user, "company.manage"):
@@ -55,6 +67,7 @@ async def create_company(body: CompanyCreate, current_user: dict = Depends(get_c
     if not body.name.strip():
         raise HTTPException(400, "Company name is required")
 
+    _check_company_fields({"parent_contractor_id": body.parent_contractor_id})
     ctype = "contractor" if body.type == "contractor" else "subcontractor"
     cid = f"cmp-{'gc' if ctype == 'contractor' else 'sub'}-{uuid.uuid4().hex[:8]}"
     now = datetime.now(timezone.utc).isoformat()
@@ -92,6 +105,7 @@ async def update_company(company_id: str, body: dict, current_user: dict = Depen
     if not existing:
         raise HTTPException(404, "Company not found")
 
+    _check_company_fields(body)
     allowed = ["name", "type", "parent_contractor_id", "phone", "email",
                "license_number", "trade", "address", "contact_person"]
     sets = ", ".join(f"{k}=:{k}" for k in allowed if k in body)

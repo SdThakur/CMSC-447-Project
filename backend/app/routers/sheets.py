@@ -75,11 +75,11 @@ def list_sheets(project_id: str, current_user: dict = Depends(get_current_user))
     rows = execute_query(
         """SELECT s.*,
              u.name AS uploaded_by_name,
-             (SELECT COUNT(*) FROM pins WHERE sheet_id=CAST(s.id AS TEXT)) as pin_count,
-             (SELECT COUNT(*) FROM pins WHERE sheet_id=CAST(s.id AS TEXT) AND status IN ('open','assigned')) as open_pin_count
+             (SELECT COUNT(*) FROM pins WHERE sheet_id=s.id) as pin_count,
+             (SELECT COUNT(*) FROM pins WHERE sheet_id=s.id AND status IN ('open','assigned')) as open_pin_count
            FROM sheets s
-           LEFT JOIN users u ON CAST(u.id AS TEXT)=CAST(s.uploaded_by AS TEXT)
-           WHERE CAST(s.project_id AS TEXT)=:pid
+           LEFT JOIN users u ON u.id=s.uploaded_by
+           WHERE s.project_id=:pid
            ORDER BY s.sheet_number ASC, s.created_at ASC""",
         {"pid": project_id},
     )
@@ -99,8 +99,8 @@ def list_sheets(project_id: str, current_user: dict = Depends(get_current_user))
 def get_sheet(sheet_id: str, current_user: dict = Depends(get_current_user)):
     sheet = execute_one(
         """SELECT s.*, u.name AS uploaded_by_name
-           FROM sheets s LEFT JOIN users u ON CAST(u.id AS TEXT)=CAST(s.uploaded_by AS TEXT)
-           WHERE CAST(s.id AS TEXT)=:id""",
+           FROM sheets s LEFT JOIN users u ON u.id=s.uploaded_by
+           WHERE s.id=:id""",
         {"id": sheet_id},
     )
     if not sheet:
@@ -116,7 +116,7 @@ def get_sheet(sheet_id: str, current_user: dict = Depends(get_current_user)):
 
 @router.get("/api/sheets/{sheet_id}/pdf")
 def serve_sheet_pdf(sheet_id: str, current_user: dict = Depends(get_current_user)):
-    sheet = execute_one("SELECT * FROM sheets WHERE CAST(id AS TEXT)=:id", {"id": sheet_id})
+    sheet = execute_one("SELECT * FROM sheets WHERE id=:id", {"id": sheet_id})
     if not sheet:
         raise HTTPException(404, "Sheet not found")
     if not can_user_access_project(current_user, str(sheet["project_id"])):
@@ -126,7 +126,7 @@ def serve_sheet_pdf(sheet_id: str, current_user: dict = Depends(get_current_user
 
 @router.get("/api/sheets/{sheet_id}/image")
 def serve_sheet_image(sheet_id: str, current_user: dict = Depends(get_current_user)):
-    sheet = execute_one("SELECT * FROM sheets WHERE CAST(id AS TEXT)=:id", {"id": sheet_id})
+    sheet = execute_one("SELECT * FROM sheets WHERE id=:id", {"id": sheet_id})
     if not sheet:
         raise HTTPException(404, "Sheet not found")
     if not can_user_access_project(current_user, str(sheet["project_id"])):
@@ -266,8 +266,8 @@ async def upload_pdf_sheets(
         )
         sheet_rec = execute_one(
             """SELECT s.*, u.name AS uploaded_by_name
-               FROM sheets s LEFT JOIN users u ON CAST(u.id AS TEXT)=CAST(s.uploaded_by AS TEXT)
-               WHERE CAST(s.id AS TEXT)=:id""",
+               FROM sheets s LEFT JOIN users u ON u.id=s.uploaded_by
+               WHERE s.id=:id""",
             {"id": sheet_id},
         )
         created_sheets.append(sheet_rec or {
@@ -355,8 +355,8 @@ async def upload_image_blueprint(
 
     sheet = execute_one(
         """SELECT s.*, u.name AS uploaded_by_name
-           FROM sheets s LEFT JOIN users u ON CAST(u.id AS TEXT)=CAST(s.uploaded_by AS TEXT)
-           WHERE CAST(s.id AS TEXT)=:id""",
+           FROM sheets s LEFT JOIN users u ON u.id=s.uploaded_by
+           WHERE s.id=:id""",
         {"id": sheet_id},
     )
     await sio.emit("sheets:uploaded", {"projectId": project_id, "sheets": [sheet]},
@@ -372,8 +372,8 @@ async def upload_image_blueprint(
 def get_versions(sheet_id: str, current_user: dict = Depends(get_current_user)):
     sheet = execute_one(
         """SELECT s.*, u.name AS uploaded_by_name
-           FROM sheets s LEFT JOIN users u ON CAST(u.id AS TEXT)=CAST(s.uploaded_by AS TEXT)
-           WHERE CAST(s.id AS TEXT)=:id""",
+           FROM sheets s LEFT JOIN users u ON u.id=s.uploaded_by
+           WHERE s.id=:id""",
         {"id": sheet_id},
     )
     if not sheet:
@@ -423,8 +423,8 @@ async def upload_revision(
 
     sheet = execute_one(
         """SELECT s.*, u.name AS uploaded_by_name
-           FROM sheets s LEFT JOIN users u ON CAST(u.id AS TEXT)=CAST(s.uploaded_by AS TEXT)
-           WHERE CAST(s.id AS TEXT)=:id""",
+           FROM sheets s LEFT JOIN users u ON u.id=s.uploaded_by
+           WHERE s.id=:id""",
         {"id": sheet_id},
     )
     if not sheet:
@@ -445,7 +445,7 @@ async def upload_revision(
     execute_write(
         """INSERT INTO sheet_versions (id,sheet_id,project_id,version_number,version,file_path,image_path,image_url,
            file_name,uploaded_by,change_notes,is_current,created_at)
-           VALUES (:id,:sid,:pid,:vnum,:v,:fp,:ip,:iu,:fn,:by,:notes,0,:now)""",
+           VALUES (:id,:sid,:pid,:vnum,:v,:fp,:ip,:iu,:fn,:by,:notes,FALSE,:now)""",
         dict(id=sv_id, sid=sheet_id, pid=sheet.get("project_id"),
              vnum=past_count + 1, v=sheet.get("version", "Rev 1"),
              fp=sheet.get("file_path"), ip=sheet.get("image_path"), iu=sheet.get("image_url"),
@@ -482,8 +482,8 @@ async def upload_revision(
 
     updated_sheet = execute_one(
         """SELECT s.*, u.name AS uploaded_by_name
-           FROM sheets s LEFT JOIN users u ON CAST(u.id AS TEXT)=CAST(s.uploaded_by AS TEXT)
-           WHERE CAST(s.id AS TEXT)=:id""",
+           FROM sheets s LEFT JOIN users u ON u.id=s.uploaded_by
+           WHERE s.id=:id""",
         {"id": sheet_id},
     )
     await sio.emit("sheet:updated", updated_sheet, room=f"project:{sheet['project_id']}")
