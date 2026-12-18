@@ -1307,7 +1307,7 @@ export default function BlueprintViewer({
                 {selectedPin.title}
               </h2>
               <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: 18 }}>
-                {selectedPin.description || 'No description provided for this punch item.'}
+                {selectedPin.description || 'No description.'}
               </p>
 
               {/* Meta Grid (4px spacing scale, calm hairlines) */}

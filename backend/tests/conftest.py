@@ -99,3 +99,11 @@ def sub_token(sub_user):
 @pytest.fixture
 def sub_headers(sub_token):
     return {"Authorization": f"Bearer {sub_token}"}
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rate_limits():
+    """Each test starts with empty rate-limit counters."""
+    from app.middleware.rate_limiter import reset_rate_limits
+    reset_rate_limits()
+    yield

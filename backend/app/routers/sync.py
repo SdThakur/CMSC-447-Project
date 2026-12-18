@@ -22,12 +22,13 @@ MAX_MUTATIONS = 200
 _VALID_PRIORITY = {"low", "medium", "high", "critical"}
 
 
-def _pct(value, default=0.5) -> float:
+def _pct(value, default=50.0) -> float:
+    """Pin positions are percentages of the sheet (0-100), as in POST /api/pins."""
     try:
         v = float(value)
     except (TypeError, ValueError):
         return default
-    return min(1.0, max(0.0, v))
+    return min(100.0, max(0.0, v))
 
 
 def _sync_pin_create(data: dict, user: dict, now: str) -> dict:

@@ -239,7 +239,7 @@ export default function TeamPage({ currentUser, projects = [] }) {
     const payload = {
       name: form.name.trim(),
       email: form.email.trim(),
-      phone: form.phone.trim() || '+1 (617) 555-0100',
+      phone: form.phone.trim(),
       role: form.role,
       organization: finalCompany,
       teamCategory: resolvedCategory || form.role,
@@ -574,7 +574,7 @@ export default function TeamPage({ currentUser, projects = [] }) {
                         </span>
                         <div className="team-person__text">
                           <div className="team-person__name">{member.name}</div>
-                          <div className="team-person__email">{member.email}</div>
+                          {member.email && <div className="team-person__email">{member.email}</div>}
                           <div className="team-person__presence-text">{member.presenceText || presence.text}</div>
                         </div>
                       </div>
@@ -652,9 +652,11 @@ export default function TeamPage({ currentUser, projects = [] }) {
                           )
                         )}
 
-                        <IconButton href={`mailto:${member.email}`} label={`Email ${member.name}`}>
-                          <Mail size={16} aria-hidden="true" />
-                        </IconButton>
+                        {member.email && (
+                          <IconButton href={`mailto:${member.email}`} label={`Email ${member.name}`}>
+                            <Mail size={16} aria-hidden="true" />
+                          </IconButton>
+                        )}
                         {member.phone && (
                           <IconButton href={`tel:${member.phone}`} label={`Call ${member.name}`}>
                             <Phone size={16} aria-hidden="true" />
