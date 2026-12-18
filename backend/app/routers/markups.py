@@ -14,7 +14,7 @@ router = APIRouter(tags=["markups"])
 
 
 def _require_sheet_with_access(sheet_id: str, user: dict) -> dict:
-    sheet = execute_one("SELECT id, project_id FROM sheets WHERE CAST(id AS TEXT)=:id", {"id": sheet_id})
+    sheet = execute_one("SELECT id, project_id FROM sheets WHERE id=:id", {"id": sheet_id})
     if not sheet:
         raise HTTPException(404, "Sheet not found")
     if not can_user_access_project(user, str(sheet["project_id"])):
@@ -27,10 +27,15 @@ def get_markups(sheet_id: str, current_user: dict = Depends(get_current_user)):
     if not has_permission(current_user, "sheet.view"):
         raise HTTPException(403, "Forbidden: Your role cannot view blueprint markups.")
     _require_sheet_with_access(sheet_id, current_user)
-    return execute_query(
-        "SELECT * FROM markups WHERE CAST(sheet_id AS TEXT)=:sid ORDER BY created_at ASC",
+    rows = execute_query(
+        "SELECT * FROM markups WHERE sheet_id=:sid ORDER BY created_at ASC",
         {"sid": sheet_id},
     )
+    # markups.data is jsonb in Postgres; the API has always returned it as JSON text.
+    return [
+        {**m, "data": m["data"] if m.get("data") is None or isinstance(m["data"], str) else json.dumps(m["data"])}
+        for m in rows
+    ]
 
 
 @router.post("/api/sheets/{sheet_id}/markups", status_code=201)

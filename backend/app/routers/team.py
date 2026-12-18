@@ -328,7 +328,6 @@ async def add_team_member(
 
     except Exception as err:
         # Safe recovery: cleanup partial user record if insertion fails
-        execute_write("DELETE FROM project_members WHERE user_id=:id", {"id": new_id})
         execute_write("DELETE FROM users WHERE id=:id", {"id": new_id})
         raise HTTPException(500, f"Account provisioning failed: {err}")
 
@@ -712,7 +711,6 @@ async def remove_team_member(
     if not target:
         raise HTTPException(404, "Team member not found.")
 
-    execute_write("DELETE FROM project_members WHERE user_id=:id", {"id": user_id})
     execute_write("DELETE FROM users WHERE id=:id", {"id": user_id})
 
     add_audit_log(

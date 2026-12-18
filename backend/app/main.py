@@ -125,7 +125,7 @@ if (FRONTEND_DIST / "assets").is_dir():
 # Register routers
 # ---------------------------------------------------------------------------
 
-from .routers import auth, users, companies, projects, sheets, pins, markups, reports, sync, tasks, documents, audit_logs, team, rbac, files
+from .routers import auth, users, companies, projects, sheets, pins, markups, reports, sync, documents, audit_logs, team, rbac, files
 
 app.include_router(auth.router)
 app.include_router(users.router)
@@ -136,7 +136,6 @@ app.include_router(pins.router)
 app.include_router(markups.router)
 app.include_router(reports.router)
 app.include_router(sync.router)
-app.include_router(tasks.router)
 app.include_router(documents.router)
 app.include_router(audit_logs.router)
 app.include_router(team.router)

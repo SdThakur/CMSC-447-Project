@@ -39,7 +39,7 @@ export const PUNCH_STATUS = {
 /** Status with icon + words + tint (never color alone). kind: account | punch */
 export function StatusChip({ status, kind = 'account', ...rest }) {
   const table = kind === 'punch' ? PUNCH_STATUS : ACCOUNT_STATUS;
-  const key = kind === 'punch' ? String(status || 'open').toLowerCase() : (status || 'active');
+  const key = kind === 'punch' ? String(status || 'open').toLowerCase().replace(/_/g, ' ') : (status || 'active');
   const meta = table[key] || { tone: 'muted', label: String(status || 'Unknown'), Icon: Circle };
   const { Icon } = meta;
   return (

@@ -79,7 +79,12 @@ jobs:
       - name: Run migrations
         env:
           DATABASE_URL: postgresql://punchlist:test_password@127.0.0.1:5432/punchlist_test
-        run: python -m migrations.runner || true
+          JWT_SECRET: test-secret-ci-0123456789-abcdefghijklmnopqrstuvwxyz
+        # An empty database gets the baseline; a second run must find nothing to apply.
+        run: |
+          python -m migrations.runner
+          python -m migrations.runner | tee second-run.txt
+          grep -q "Done. 0 migration(s) applied." second-run.txt
       - name: Run tests
         env:
           DATABASE_URL: postgresql://punchlist:test_password@127.0.0.1:5432/punchlist_test

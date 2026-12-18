@@ -28,7 +28,8 @@ def test_known_status_spellings_are_accepted(client, admin_headers, status):
     pin_id = _pin(client, admin_headers).json()["id"]
     res = client.patch(f"/api/pins/{pin_id}/status", json={"status": status}, headers=admin_headers)
     assert res.status_code == 200
-    assert res.json()["status"] == status
+    # Any known spelling is accepted; the stored value is the canonical one.
+    assert res.json()["status"] == status.strip().lower().replace(" ", "_")
 
 
 def test_unknown_priority_is_rejected_on_update_and_create(client, admin_headers):
@@ -54,7 +55,8 @@ def test_create_still_accepts_what_the_web_app_sends(client, admin_headers):
     res = _pin(client, admin_headers, status="Open", priority="High",
                discipline="electrical systems", x_pct=25.5, y_pct=75, description="")
     assert res.status_code == 201
-    assert res.json()["priority"] == "High"
+    assert res.json()["priority"] == "high"
+    assert res.json()["status"] == "open"
 
 
 def test_offline_sync_keeps_percent_coordinates(client, admin_headers):
