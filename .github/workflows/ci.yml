@@ -47,6 +47,12 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+      - name: Check both requirements files match
+        working-directory: .
+        run: |
+          # Vercel installs the root file, Docker and local setup use backend/.
+          diff -u requirements.txt backend/requirements.txt \
+            || { echo "::error::requirements.txt and backend/requirements.txt differ. Make them identical."; exit 1; }
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -79,6 +85,30 @@ jobs:
           DATABASE_URL: postgresql://punchlist:test_password@127.0.0.1:5432/punchlist_test
           JWT_SECRET: test-secret-ci
         run: pytest tests/ -v --tb=short
+
+  # ── Dependency audit (warnings only for now) ──────────────────────────────
+  # Known vulnerabilities in Python and npm packages. Each step reports but does
+  # not fail the run yet; make them blocking once a few weeks stay clean.
+  dependency-audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: pip-audit (backend)
+        continue-on-error: true
+        run: |
+          pip install pip-audit
+          pip-audit -r backend/requirements.txt --progress-spinner off
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: npm audit (frontend, high and critical)
+        continue-on-error: true
+        working-directory: frontend
+        run: npm audit --audit-level=high
 
   # ── Docker build check ────────────────────────────────────────────────────
   docker-check:
