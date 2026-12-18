@@ -618,6 +618,12 @@ button:disabled {
   pointer-events: none;
 }
 
+/* The chip follows the mouse, so it means nothing on touch screens, and on
+   phones it would sit on top of the sheet legend. */
+@media (pointer: coarse), (max-width: 639px) {
+  .viewer-coord-hud { display: none; }
+}
+
 /* ==========================================================================
    CAD Teardrop Punch Pins & Halos
    ========================================================================== */

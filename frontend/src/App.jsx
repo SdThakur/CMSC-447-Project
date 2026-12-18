@@ -277,6 +277,9 @@ export default function App() {
   const [blueprintViewerTool, setBlueprintViewerTool] = useState(null);
   const isPopStateNavRef = React.useRef(false);
   const hasSyncedInitialUrlRef = React.useRef(false);
+  // The route the page was opened with. The URL sync below rewrites the address
+  // before sheets arrive, so a shared ?sheet= link must be read from here.
+  const openedRouteRef = React.useRef(parseLocationRoute());
 
   // Blueprint Upload Modal State
   const [isBlueprintUploadOpen, setIsBlueprintUploadOpen] = useState(() => {
@@ -411,8 +414,10 @@ export default function App() {
             const remaining = prev.filter(s => !dbIds.has(s.id));
             return [...dbSheets, ...remaining];
           });
+          const opened = openedRouteRef.current;
+          openedRouteRef.current = null;
+          const route = opened?.sheetId || (opened?.buildingId && opened?.floorId) ? opened : parseLocationRoute();
           setActiveSheet(prev => {
-            const route = parseLocationRoute();
             if (route.sheetId) {
               const byUrl = dbSheets.find(s => s.id === route.sheetId);
               if (byUrl) return byUrl;

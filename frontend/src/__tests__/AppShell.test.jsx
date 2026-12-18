@@ -2,6 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import AppShell from '../components/AppShell';
+import { expectNoSeriousA11yIssues } from '../test/axe';
 
 describe('AppShell Component', () => {
   const mockUser = {
@@ -33,7 +34,7 @@ describe('AppShell Component', () => {
       </AppShell>
     );
 
-    expect(screen.getByText('Search pins, sheets…')).toBeInTheDocument();
+    expect(screen.getByText('Search pins and sheets')).toBeInTheDocument();
     expect(screen.getByLabelText('New punch item')).toBeInTheDocument();
     expect(screen.queryByText('New punch')).not.toBeInTheDocument();
     expect(screen.getByText('Workspace Content')).toBeInTheDocument();
@@ -65,7 +66,7 @@ describe('AppShell Component', () => {
     fireEvent.click(screen.getByLabelText('New punch item'));
     expect(onNewPunch).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByLabelText('Search pins, sheets, and punch items'));
+    fireEvent.click(screen.getByRole('button', { name: 'Search pins and sheets' }));
     expect(onOpenQuickSearch).toHaveBeenCalledTimes(1);
   });
 
@@ -73,7 +74,7 @@ describe('AppShell Component', () => {
     const onLogout = vi.fn();
     render(<AppShell {...defaultProps} onLogout={onLogout} />);
 
-    fireEvent.click(screen.getByLabelText('Account menu for Jane Doe'));
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu for Jane Doe' }));
     expect(screen.getByText('Jane Doe')).toBeInTheDocument();
     expect(screen.getByText('Facility Administrator')).toBeInTheDocument();
 
@@ -162,5 +163,9 @@ describe('AppShell Component', () => {
       }
       Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: origInnerWidth });
     }
+  });
+  it('has no serious accessibility issues', async () => {
+    const { container } = render(<AppShell {...defaultProps} />);
+    await expectNoSeriousA11yIssues(container);
   });
 });

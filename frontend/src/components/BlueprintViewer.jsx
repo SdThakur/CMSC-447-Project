@@ -1199,8 +1199,10 @@ export default function BlueprintViewer({
         </button>
       </div>
 
-      {/* 4. BOTTOM-CENTER: Live Coordinate HUD Chip */}
+      {/* 4. BOTTOM-CENTER: Live Coordinate HUD Chip (follows the mouse; hidden on touch) */}
       <div
+        className="viewer-coord-hud"
+        aria-hidden="true"
         style={{
           position: 'absolute',
           bottom: 20,
