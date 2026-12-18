@@ -236,14 +236,15 @@ def test_enhanced_pdf_blueprint_pins_zoom_and_details(tmp_path):
     assert len(pdf_doc) >= 2
     extracted_text = "\n".join(pdf_doc[i].get_textpage().get_text_range() for i in range(len(pdf_doc)))
     norm_text = " ".join(extracted_text.split())
-    assert "Blueprint Pin Maps" in norm_text
+    assert "A-204" in norm_text and "Item details" in norm_text
     assert "Water Leakage Above Suspended Ceiling" in norm_text
     assert "Room 204 Corridor" in norm_text
     assert "Apex Mechanical & Plumbing" in norm_text
     assert "Pressure test branch." in norm_text
     assert "Confirmed active drip at flange." in norm_text
-    assert "Blueprint Zoom Locator (~8.0x)" in norm_text
-    assert "X 75.0%, Y 25.0%" in norm_text
+    assert "On the plan" in norm_text
+    assert "Room 204 Corridor, Grid B-4" in norm_text
+    assert "Page 1 of" in norm_text
 
 
 def test_pdf_hides_raw_sheet_filename_and_formats_address(tmp_path):
@@ -309,6 +310,6 @@ def test_pdf_hides_raw_sheet_filename_and_formats_address(tmp_path):
     assert "1000 Hilltop Circle, Baltimore, MD 21250" in norm_text
     assert "{'zip':" not in norm_text
     assert "ENGINEERING-BUILDING-AED-GROUND-1ST-2ND-AND-3RD-FLOORS-2-1" not in norm_text
-    assert "A-101 — Engineering Building — Ground Floor (1 pinned item)" in norm_text
-    assert "Sheet A-101 Discipline / Trade" in norm_text
-    assert "Building / Floor Engineering Building — Ground Floor Location & Coords" in norm_text
+    assert "A-101 · Engineering Building, Ground Floor 1 item" in norm_text
+    assert "Sheet A-101" in norm_text
+    assert "Engineering Building, Ground Floor, Rom 202" in norm_text

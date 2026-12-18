@@ -26,6 +26,7 @@ from ..auth import (
     invalidate_team_and_lookup_caches,
 )
 from ..config import settings
+from ..middleware.rate_limiter import clear_login_failures, login_locked, record_login_failure
 from ..database import execute_one, execute_write, add_audit_log
 from ..services.storage import get_writable_uploads_dir, upload_to_supabase_storage
 from ..services.file_signing import local_path_for_ref, ref_for_url
@@ -185,16 +186,20 @@ def login(body: LoginRequest):
     if not body.email or not body.password:
         raise HTTPException(400, "Email and password are required")
 
+    if login_locked(body.email):
+        raise HTTPException(
+            429, "Too many failed sign-in attempts for this email. Wait 15 minutes, then try again."
+        )
+
     user = execute_one(
         "SELECT * FROM users WHERE LOWER(email)=LOWER(:email)",
         {"email": body.email.strip()},
     )
-    if not user:
-        raise HTTPException(401, "Invalid email or password")
-
-    pw_ok = verify_password(body.password, user.get("password_hash", ""))
+    pw_ok = bool(user) and verify_password(body.password, user.get("password_hash", ""))
     if not pw_ok:
+        record_login_failure(body.email)
         raise HTTPException(401, "Invalid email or password")
+    clear_login_failures(body.email)
 
     # Enforce account status
     acc_status = (user.get("status") or "active").lower()

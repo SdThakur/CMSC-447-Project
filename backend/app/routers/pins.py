@@ -23,6 +23,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Q
 
 from ..auth import get_current_user, sanitize_avatar_url
 from ..database import execute_query, execute_one, execute_write, add_audit_log, get_audit_logs, settings
+from ..validation import validate_pin_body, validate_pin_status
 from ..permissions import can_user_access_project, can_user_access_pin, has_permission, validate_status_transition
 from ..services.cache import cache
 from ..services.image_processor import process_field_photo
@@ -405,6 +406,7 @@ async def create_pin(body: dict, current_user: dict = Depends(get_current_user))
     user = current_user
     if not has_permission(user, "pin.create"):
         raise HTTPException(403, "Forbidden: Your role cannot create punch list items.")
+    validate_pin_body(body, creating=True)
 
     project_id = body.get("project_id")
     if not can_user_access_project(user, project_id):
@@ -463,7 +465,7 @@ async def create_pin(body: dict, current_user: dict = Depends(get_current_user))
         dict(id=pin_id, sid=sheet_id, pid=project_id, num=item_number, title=title,
              desc=body.get("description", ""), status=body.get("status", "open"),
              prio=body.get("priority", "medium"), disc=body.get("discipline", "architectural"),
-             x=body.get("x_pct", 0.5), y=body.get("y_pct", 0.5),
+             x=body.get("x_pct", 50), y=body.get("y_pct", 50),
              grid=body.get("grid_location") or body.get("gridLocation"),
              room=body.get("room_location") or body.get("room"), due=body.get("due_date") or body.get("dueDate"),
              uid=resolved_assign["assigned_to_user_id"], uname=resolved_assign["assigned_to_name"],
@@ -531,9 +533,8 @@ async def update_pin_status(pin_id: str, body: dict, current_user: dict = Depend
         raise HTTPException(404, "Pin not found")
     if not can_user_access_project(current_user, str(pin.get("project_id"))):
         raise HTTPException(403, "Forbidden: You do not have access to this project.")
-    if not isinstance(body.get("status"), str) or not body["status"].strip():
-        raise HTTPException(400, "status is required")
-    check = validate_status_transition(current_user, pin, body.get("status", ""))
+    body["status"] = validate_pin_status(body.get("status"))
+    check = validate_status_transition(current_user, pin, body["status"])
     if not check["valid"]:
         raise HTTPException(403, check["message"])
 
@@ -574,6 +575,10 @@ async def update_pin(pin_id: str, body: dict, current_user: dict = Depends(get_c
         raise HTTPException(403, "Forbidden: Your role does not have permission to update punch items.")
     if not can_user_access_pin(current_user, pin):
         raise HTTPException(403, "Forbidden: You do not have permission to update this pin")
+    for alias, field in (("dueDate", "due_date"), ("gridLocation", "grid_location"), ("assignee", "assigned_to_name")):
+        if field not in body and alias in body:
+            body[field] = body[alias]
+    validate_pin_body(body, creating=False)
 
     new_status = body.get("status")
     if new_status and new_status != pin.get("status"):
@@ -585,13 +590,6 @@ async def update_pin(pin_id: str, body: dict, current_user: dict = Depends(get_c
                       user_role=current_user.get("role"), user_company=current_user.get("company"),
                       old_value=pin["status"], new_value=new_status,
                       details=f"Status changed to {new_status}")
-
-    if "due_date" not in body and "dueDate" in body:
-        body["due_date"] = body["dueDate"]
-    if "grid_location" not in body and "gridLocation" in body:
-        body["grid_location"] = body["gridLocation"]
-    if "assigned_to_name" not in body and "assignee" in body:
-        body["assigned_to_name"] = body["assignee"]
 
     if current_user.get("role") == "sub_contractor":
         allowed = ["status", "root_cause"]

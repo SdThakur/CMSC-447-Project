@@ -197,7 +197,7 @@ def test_sync_requires_project_access_and_is_idempotent(client, admin_headers, s
     pin_id = f"pin-sync-{uuid.uuid4().hex[:6]}"
     mutation = {"entity": "pin", "type": "create",
                 "data": {"id": pin_id, "project_id": pid, "sheet_id": sid, "title": "Offline item",
-                         "status": "closed", "created_by_user_id": "someone-else", "x_pct": 7}}
+                         "status": "closed", "created_by_user_id": "someone-else", "x_pct": 170}}
 
     res = client.post("/api/sync/batch", json={"mutations": [mutation]}, headers=sub_headers)
     if res.status_code == 200:
@@ -211,7 +211,7 @@ def test_sync_requires_project_access_and_is_idempotent(client, admin_headers, s
     row = execute_one("SELECT status, created_by_user_id, x_pct FROM pins WHERE id=:id", {"id": pin_id})
     assert row["status"] == "open"
     assert row["created_by_user_id"] == "00000000-0000-0000-0000-000000009901"
-    assert float(row["x_pct"]) == 1.0
+    assert float(row["x_pct"]) == 100.0  # clamped to the sheet
 
     mutation["data"]["title"] = "Overwrite attempt"
     again = client.post("/api/sync/batch", json={"mutations": [mutation]}, headers=admin_headers)
@@ -240,7 +240,7 @@ def test_pin_status_requires_project_access_and_value(client, admin_headers, sub
     pin_id = created.json()["id"]
     assert client.patch(f"/api/pins/{pin_id}/status", json={"status": "in_progress"},
                         headers=sub_headers).status_code == 403
-    assert client.patch(f"/api/pins/{pin_id}/status", json={}, headers=admin_headers).status_code == 400
+    assert client.patch(f"/api/pins/{pin_id}/status", json={}, headers=admin_headers).status_code == 422
     assert client.delete(f"/api/pins/{pin_id}", headers=sub_headers).status_code == 403
 
 

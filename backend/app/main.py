@@ -6,6 +6,7 @@ Mounts:
   - python-socketio ASGI sub-app (same port, /socket.io/ path)
   - Signed file links (/api/files/raw) and frontend dist/
 """
+from contextlib import asynccontextmanager
 import os
 import sys
 from pathlib import Path
@@ -23,6 +24,37 @@ from .middleware.rate_limiter import RateLimitMiddleware
 from .services.file_signing import sign_urls_in_json
 
 # ---------------------------------------------------------------------------
+# Startup: initialise the DB schema and, if asked, seed data
+# ---------------------------------------------------------------------------
+
+def _startup():
+    try:
+        init_db()
+        if os.getenv("RUN_STARTUP_SEED", "false").lower() == "true":
+            from .seed import seed_admin_account, seed_baseline_workspace
+
+            seed_baseline_workspace()
+            seed_admin_account()
+        db_type = "PostgreSQL" if settings.use_postgres else "SQLite"
+        print(f"🚀 PunchList Pro API (Python/FastAPI) starting on port {settings.PORT}")
+        print(f"📦 Database: {db_type}")
+        if settings.use_postgres:
+            masked = settings.DATABASE_URL.replace(
+                settings.DATABASE_URL.split("@")[0].split(":")[-1], "****"
+            ) if "@" in settings.DATABASE_URL else settings.DATABASE_URL
+            print(f"   → {masked}")
+        print(f"📖 API docs: http://localhost:{settings.PORT}/docs")
+    except Exception as e:
+        print(f"⚠️  Startup warning: {e}", file=sys.stderr)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    _startup()
+    yield
+
+
+# ---------------------------------------------------------------------------
 # FastAPI app
 # ---------------------------------------------------------------------------
 
@@ -32,6 +64,7 @@ app = FastAPI(
     version="2.0.0",
     docs_url="/docs",
     redoc_url="/redoc",
+    lifespan=lifespan,
 )
 
 # CORS — allow the Vite dev server and production origins
@@ -137,32 +170,6 @@ def spa_fallback(full_path: str):
     if index.exists():
         return FileResponse(str(index))
     return JSONResponse({"message": "PunchList Pro Python/FastAPI backend is running."})
-
-
-# ---------------------------------------------------------------------------
-# Startup event — initialise DB schema and seed data
-# ---------------------------------------------------------------------------
-
-@app.on_event("startup")
-async def on_startup():
-    try:
-        init_db()
-        if os.getenv("RUN_STARTUP_SEED", "false").lower() == "true":
-            from .seed import seed_admin_account, seed_baseline_workspace
-
-            seed_baseline_workspace()
-            seed_admin_account()
-        db_type = "PostgreSQL" if settings.use_postgres else "SQLite"
-        print(f"🚀 PunchList Pro API (Python/FastAPI) starting on port {settings.PORT}")
-        print(f"📦 Database: {db_type}")
-        if settings.use_postgres:
-            masked = settings.DATABASE_URL.replace(
-                settings.DATABASE_URL.split("@")[0].split(":")[-1], "****"
-            ) if "@" in settings.DATABASE_URL else settings.DATABASE_URL
-            print(f"   → {masked}")
-        print(f"📖 API docs: http://localhost:{settings.PORT}/docs")
-    except Exception as e:
-        print(f"⚠️  Startup warning: {e}", file=sys.stderr)
 
 
 # ---------------------------------------------------------------------------

@@ -20,6 +20,7 @@ from pydantic import BaseModel
 
 from ..auth import get_current_user, hash_password, sanitize_avatar_url, invalidate_team_and_lookup_caches
 from ..database import execute_query, execute_one, execute_write, add_audit_log, settings
+from ..permissions import has_permission
 from ..services.cache import cache
 from ..sio import sio
 
@@ -91,6 +92,32 @@ class RejectPayload(BaseModel):
 # GET /api/team
 # ---------------------------------------------------------------------------
 
+# Fields no list response carries: invitation tokens are only returned to the
+# admin who creates or resends an invitation.
+_TEAM_SECRET_FIELDS = ("invitation_token",)
+# Contact and review details, shown only to roles that manage the team.
+_TEAM_PRIVATE_FIELDS = (
+    "email", "phone", "invitation_expires_at", "approved_by", "approved_at",
+    "rejected_by", "rejected_at", "rejection_reason",
+)
+
+
+def can_see_contact_details(user: dict) -> bool:
+    return (user or {}).get("role") in ("admin", "general_contractor") or has_permission(user, "team.manage")
+
+
+def _scope_team_for(user: dict, members: list) -> list:
+    show_private = can_see_contact_details(user)
+    scoped = []
+    for member in members:
+        row = {k: v for k, v in member.items() if k not in _TEAM_SECRET_FIELDS}
+        if not show_private:
+            for field in _TEAM_PRIVATE_FIELDS:
+                row.pop(field, None)
+        scoped.append(row)
+    return scoped
+
+
 @router.get("/api/team")
 def get_team_members(current_user: dict = Depends(get_current_user)):
     """Fetch all team members with safe lightweight avatars, status, and project assignments."""
@@ -99,7 +126,7 @@ def get_team_members(current_user: dict = Depends(get_current_user)):
     if os.getenv("TESTING", "").lower() not in ("1", "true", "yes"):
         cached_team = cache.get("team:members")
         if isinstance(cached_team, list):
-            return cached_team
+            return _scope_team_for(current_user, cached_team)
 
     users = execute_query(
         """SELECT id, name, email, role, company, company_id, phone, avatar_url,
@@ -146,7 +173,7 @@ def get_team_members(current_user: dict = Depends(get_current_user)):
             "id": uid,
             "name": u.get("name"),
             "email": u.get("email"),
-            "phone": u.get("phone") or "+1 (555) 010-0000",
+            "phone": u.get("phone") or None,
             "role": u.get("role") or "sub_contractor",
             "organization": company_val,
             "company_id": u.get("company_id"),
@@ -171,7 +198,7 @@ def get_team_members(current_user: dict = Depends(get_current_user)):
         })
 
     cache.set("team:members", mapped_members, ttl=15)
-    return mapped_members
+    return _scope_team_for(current_user, mapped_members)
 
 
 # ---------------------------------------------------------------------------
