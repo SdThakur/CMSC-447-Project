@@ -28,7 +28,7 @@ applied = 0
 for path in files:
     version = os.path.basename(path).split("_")[0]
     filename = os.path.basename(path)
-    with open(path) as f:
+    with open(path, encoding="utf-8-sig") as f:  # some files start with a BOM
         sql = f.read()
     checksum = hashlib.md5(sql.encode()).hexdigest()
 
