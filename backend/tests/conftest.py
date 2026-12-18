@@ -4,6 +4,13 @@ import os
 os.environ["TESTING"] = "1"
 os.environ["DATABASE_URL"] = ""
 os.environ["SQLITE_PATH"] = "./data/test_punchlist.db"
+# Start from an empty file each run, so the schema always matches the current baseline.
+for _suffix in ("", "-wal", "-shm"):
+    try:
+        os.remove(os.environ["SQLITE_PATH"] + _suffix)
+    except FileNotFoundError:
+        pass
+
 os.environ["SUPABASE_URL"] = ""
 os.environ["SUPABASE_SERVICE_ROLE_KEY"] = ""
 

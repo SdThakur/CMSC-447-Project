@@ -183,6 +183,9 @@ def test_add_photo_saves_two_tiers_rolls_back_orphans_and_cleans_on_pin_delete(a
             p = Path(__file__).parent.parent / "uploads" / fn
             if p.exists():
                 p.unlink(missing_ok=True)
+        # A project with sheets or pins can't be deleted (RESTRICT), so remove them first.
+        execute_write("DELETE FROM pins WHERE project_id=:id", {"id": proj_id})
+        execute_write("DELETE FROM sheets WHERE project_id=:id", {"id": proj_id})
         execute_write("DELETE FROM projects WHERE id=:id", {"id": proj_id})
 
 

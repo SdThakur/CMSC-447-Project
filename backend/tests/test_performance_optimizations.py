@@ -181,7 +181,7 @@ def test_project_photos_single_query_and_cache(admin_user, monkeypatch):
             {"id": pin_id, "pid": proj_id, "sid": sheet_id, "now": now_iso},
         )
         execute_write(
-            "INSERT INTO comments (id, pin_id, author_id, body, created_at) VALUES (:id, :pid, 'u-1', 'Latest comment body', :now)",
+            "INSERT INTO comments (id, pin_id, author_id, body, created_at) VALUES (:id, :pid, NULL, 'Latest comment body', :now)",
             {"id": cmt_id, "pid": pin_id, "now": now_iso},
         )
         execute_write(

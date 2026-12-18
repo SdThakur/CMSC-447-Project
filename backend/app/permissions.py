@@ -458,7 +458,7 @@ def can_user_access_project(user: dict, project_id: str) -> bool:
         if project.get("contractor_company_id") and project.get("contractor_company_id") == user.get("company_id"):
             return True
         member = execute_one(
-            "SELECT id FROM project_members WHERE CAST(project_id AS TEXT)=:pid AND CAST(user_id AS TEXT)=:uid",
+            "SELECT id FROM project_members WHERE project_id=:pid AND user_id=:uid",
             {"pid": project_id, "uid": user.get("id")},
         )
         return member is not None
@@ -480,14 +480,14 @@ def can_user_access_project(user: dict, project_id: str) -> bool:
         if assigned:
             return True
         member = execute_one(
-            "SELECT id FROM project_members WHERE CAST(project_id AS TEXT)=:pid AND CAST(user_id AS TEXT)=:uid",
+            "SELECT id FROM project_members WHERE project_id=:pid AND user_id=:uid",
             {"pid": project_id, "uid": user.get("id")},
         )
         return member is not None
 
     if has_permission(user, "project.view"):
         member = execute_one(
-            "SELECT id FROM project_members WHERE CAST(project_id AS TEXT)=:pid AND CAST(user_id AS TEXT)=:uid",
+            "SELECT id FROM project_members WHERE project_id=:pid AND user_id=:uid",
             {"pid": project_id, "uid": user.get("id")},
         )
         return member is not None
@@ -551,14 +551,15 @@ def validate_status_transition(user: dict, pin: dict, target_status: str) -> dic
     if role not in _DEFAULT_BY_ROLE:
         return {"valid": False, "message": "Unauthorized role"}
 
-    current = pin.get("status", "open")
-    nxt = target_status
+    # Stored values are canonical ("in_progress"); rows saved before that may say "In Progress".
+    current = str(pin.get("status") or "open").strip().lower().replace(" ", "_")
+    nxt = str(target_status or "").strip().lower().replace(" ", "_")
 
     is_current_open = current in ("open", "assigned")
     is_current_in_progress = current == "in_progress"
     is_next_in_progress = nxt == "in_progress"
     is_current_contractor_review = current in ("submitted_for_contractor_review", "in_review")
-    is_next_contractor_review = nxt == "submitted_for_contractor_review"
+    is_next_contractor_review = nxt in ("submitted_for_contractor_review", "in_review")
     is_next_admin_review = nxt == "submitted_for_admin_review"
     is_next_closed = nxt == "closed"
 
