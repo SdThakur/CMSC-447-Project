@@ -173,9 +173,12 @@ export const api = {
         return data;
       }
 
-      if (backendRes.status === 403) {
+      if (backendRes.status === 403 || backendRes.status === 429) {
         const errData = await backendRes.json().catch(() => ({}));
-        const authErr = new Error(errData.detail || 'Account access denied.');
+        const fallback = backendRes.status === 429
+          ? 'Too many sign-in attempts. Wait a few minutes, then try again.'
+          : 'Account access denied.';
+        const authErr = new Error(errData.detail || errData.error || fallback);
         authErr.isAuthRejection = true;
         throw authErr;
       }
