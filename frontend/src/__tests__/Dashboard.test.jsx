@@ -2,6 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import Dashboard from '../components/Dashboard';
+import { expectNoSeriousA11yIssues } from '../test/axe';
 
 const mockExportProjectDeliverable = vi.fn().mockResolvedValue('UMBC-2026_item-102.pdf');
 
@@ -127,6 +128,11 @@ describe('Dashboard Row Export', () => {
     fireEvent.change(filterInput, { target: { value: 'Metro Plumbing' } });
     expect(screen.getByText('Testing')).toBeInTheDocument();
     expect(screen.queryByText('Breaker Labeling')).not.toBeInTheDocument();
+  });
+
+  it('has no serious accessibility issues', async () => {
+    const { container } = render(<Dashboard {...baseProps} />);
+    await expectNoSeriousA11yIssues(container);
   });
 });
 

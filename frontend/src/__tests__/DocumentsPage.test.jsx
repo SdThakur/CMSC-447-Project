@@ -2,6 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import DocumentsPage from '../components/DocumentsPage';
+import { expectNoSeriousA11yIssues } from '../test/axe';
 
 const mockGetDocuments = vi.fn();
 const mockUploadDocument = vi.fn();
@@ -214,5 +215,13 @@ describe('DocumentsPage', () => {
     expect(screen.getAllByText(/CAD Team/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/00000000-0000-0000-0000-000000000001/)).not.toBeInTheDocument();
     expect(screen.queryByText(/11111111-1111-1111-1111-111111111111/)).not.toBeInTheDocument();
+  });
+
+  it('has no serious accessibility issues', async () => {
+    const { container } = render(
+      <DocumentsPage projectId="proj-1" sheets={sampleSheets} canManageDocuments onNavigateBlueprintWithSheet={vi.fn()} onUploadBlueprint={vi.fn()} />
+    );
+    await screen.findAllByText(/./);
+    await expectNoSeriousA11yIssues(container);
   });
 });

@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import SettingsPage from '../components/SettingsPage';
 
 import { api } from '../services/api';
+import { expectNoSeriousA11yIssues } from '../test/axe';
 
 // Mock api
 vi.mock('../services/api', () => ({
@@ -147,5 +148,9 @@ describe('SettingsPage', () => {
   it('hides permissions from non-admins', () => {
     renderPage({ currentUser: { ...admin, role: 'sub_contractor' } });
     expect(screen.queryByRole('button', { name: /^Permissions/ })).not.toBeInTheDocument();
+  });
+  it('has no serious accessibility issues', async () => {
+    const { container } = renderPage();
+    await expectNoSeriousA11yIssues(container);
   });
 });
