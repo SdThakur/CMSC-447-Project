@@ -1,0 +1,6 @@
+
+# Playwright output (screenshot baselines live in e2e/screenshots and are committed)
+test-results/
+playwright-report/
+# The root .gitignore drops every screenshots/ folder; keep the Playwright baselines
+!e2e/screenshots/

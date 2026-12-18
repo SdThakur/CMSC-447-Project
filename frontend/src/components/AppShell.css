@@ -1201,7 +1201,16 @@
   .topbar .topbar__menu-btn { display: none; }
   .topbar__center { gap: 6px; }
   .search-pill { flex: 0 0 auto; min-width: 40px; width: 40px; padding: 0; justify-content: center; }
-  .search-pill__label, .search-pill__meta { display: none; }
+  .search-pill__meta { display: none; }
+  /* Visually hidden, but still the button's accessible name */
+  .search-pill__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .selector { flex: 1; min-width: 0; }
   .selector__group { max-width: 100%; }
   .sel-btn { max-width: 100%; padding: 0 8px; }

@@ -122,7 +122,6 @@ export default function PinLayer({
             type="button"
             className={classes}
             style={{ left: group.x, top: group.y, '--pin-trade': trade.color || 'var(--graphite-45)' }}
-            aria-label={pinLabel(pin, trade.name)}
             aria-pressed={isSelected}
             title={`#${pinNumber(pin)} ${pin.title || ''}`.trim()}
             onClick={(e) => {
@@ -132,8 +131,10 @@ export default function PinLayer({
             onKeyDown={(e) => onPinKeyDown(e, pin)}
             onAnimationEnd={() => newIdsRef.current.delete(pin.id)}
           >
-            <span className="sheet-pin__head type-condensed">{pinNumber(pin)}</span>
+            {/* Number and trade code are shorthand; the full description is the name */}
+            <span className="sheet-pin__head type-condensed" aria-hidden="true">{pinNumber(pin)}</span>
             {trade.code && <span className="sheet-pin__trade type-condensed" aria-hidden="true">{trade.code}</span>}
+            <span className="sr-only">{pinLabel(pin, trade.name)}</span>
           </button>
         );
       })}

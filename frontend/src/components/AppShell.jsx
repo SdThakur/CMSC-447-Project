@@ -254,12 +254,13 @@ function UserAccountMenu({ user, onOpenSettings, onLogout }) {
         type="button"
         className="user-menu__trigger"
         onClick={() => setOpen((o) => !o)}
-        aria-label={`Account menu for ${user?.name || 'Field User'}`}
         aria-haspopup="true"
         aria-expanded={open}
         title={`${user?.name || 'Field User'} (${formatRoleLabel(user?.role)})`}
       >
-        <Avatar user={user} size={34} />
+        {/* The initials are decorative; the button's name says whose menu it is */}
+        <span aria-hidden="true" style={{ display: 'inline-flex' }}><Avatar user={user} size={34} /></span>
+        <span className="sr-only">{`Account menu for ${user?.name || 'Field User'}`}</span>
       </button>
 
       {open && (
@@ -820,11 +821,11 @@ export default function AppShell({
             className="search-pill"
             onClick={onOpenQuickSearch}
             title="Quick search (Ctrl+K)"
-            aria-label="Search pins, sheets, and punch items"
+            aria-keyshortcuts="Control+K Meta+K"
           >
             <Search size={17} className="search-pill__icon" aria-hidden="true" />
-            <span className="search-pill__label">Search pins, sheets…</span>
-            <span className="search-pill__meta">
+            <span className="search-pill__label">Search pins and sheets</span>
+            <span className="search-pill__meta" aria-hidden="true">
               <kbd>{shortcut}</kbd>
               <SlidersHorizontal size={15} className="search-pill__filter" aria-hidden="true" />
             </span>

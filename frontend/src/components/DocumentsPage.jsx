@@ -322,7 +322,7 @@ export default function DocumentsPage({
         <div className="documents-header__title-group">
           <h1 className="page-title documents-title">Documents and drawing sets</h1>
           <p className="documents-subtitle">
-            Centralized drawing sets, RFIs, submittals, specifications, and closeout packages.
+            Specs, RFIs, submittals and drawing sets for this project, in one place.
           </p>
         </div>
 

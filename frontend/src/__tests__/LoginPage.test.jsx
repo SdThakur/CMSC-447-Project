@@ -2,6 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import LoginPage, { friendlyLoginError } from '../components/LoginPage';
+import { expectNoSeriousA11yIssues } from '../test/axe';
 
 // Mock dynamic import of api
 vi.mock('../services/api', () => ({
@@ -156,5 +157,12 @@ describe('friendlyLoginError', () => {
     expect(friendlyLoginError('Invalid email or password')).toMatch(/doesn’t match/);
     expect(friendlyLoginError('Failed to fetch')).toMatch(/Can’t reach the server/);
     expect(friendlyLoginError('Account is suspended. Please contact your administrator.')).toMatch(/suspended/);
+  });
+});
+
+describe('LoginPage accessibility', () => {
+  it('has no serious accessibility issues', async () => {
+    const { container } = render(<LoginPage onLogin={vi.fn()} />);
+    await expectNoSeriousA11yIssues(container);
   });
 });
