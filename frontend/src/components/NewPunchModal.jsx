@@ -12,6 +12,10 @@ import { computeGridLocation } from '../utils/blueprintCoords';
 import { fetchAssignablePartners } from '../utils/pinNormalize';
 import { api } from '../services/api';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import usePanZoom from '../hooks/usePanZoom';
+
+// Margin kept around the drawing in the small location picker
+const PICKER_INSETS = { top: 8, right: 8, bottom: 8, left: 8 };
 
 export default function NewPunchModal({
   isOpen,
@@ -47,11 +51,7 @@ export default function NewPunchModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const pickerCanvasRef = useRef(null);
-  const pickerViewportRef = useRef(null);
-  const pickerSurfaceRef = useRef(null);
   const pickerOriginRef = useRef(null);
-  const [pickerZoom, setPickerZoom] = useState(1);
-  const [pickerPan, setPickerPan] = useState({ x: 0, y: 0 });
   const [pickerDragging, setPickerDragging] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfFailed, setPdfFailed] = useState(false);
@@ -131,6 +131,30 @@ export default function NewPunchModal({
     return matchingSheets.find((s) => s.id === selectedSheetId) || matchingSheets[0];
   }, [matchingSheets, selectedSheetId]);
 
+  // Same pan/zoom engine as the full viewer (hooks/usePanZoom.js). The drawing is
+  // laid out at the sheet's own size, so a pin's x/y percentages mean the same
+  // spot here and in the viewer.
+  const pickerSheetW = matchedSheet?.dimensions?.width || 1400;
+  const pickerSheetH = matchedSheet?.dimensions?.height || 900;
+  const {
+    containerRef: pickerViewportRef,
+    view: pickerView,
+    smooth: pickerSmooth,
+    fitZoom: pickerFitZoom,
+    zoomBy: zoomPickerBy,
+    panTo: panPickerTo,
+    fit: fitPicker,
+    clientToContentPct: pickerPointToPct,
+  } = usePanZoom({
+    contentWidth: pickerSheetW,
+    contentHeight: pickerSheetH,
+    fitKey: matchedSheet?.id,
+    insets: PICKER_INSETS,
+    maxFitScale: 4,
+    ignoreWheelSelector: '[data-picker-hud]',
+  });
+  const pickerZoomPct = Math.round((pickerView.zoom / (pickerFitZoom || 1)) * 100);
+
   const matchedPdfUrl = useMemo(() => {
     if (!matchedSheet) return null;
     if (matchedSheet.pdf_url) return matchedSheet.pdf_url;
@@ -149,8 +173,6 @@ export default function NewPunchModal({
   useEffect(() => {
     setImgFailed(false);
     setPdfFailed(false);
-    setPickerZoom(1);
-    setPickerPan({ x: 0, y: 0 });
     if (!isOpen || !matchedSheet || hasImageUrl || !matchedPdfUrl) {
       setPdfLoading(false);
       return;
@@ -233,39 +255,6 @@ export default function NewPunchModal({
     });
   };
 
-  const resetPickerView = () => {
-    setPickerZoom(1);
-    setPickerPan({ x: 0, y: 0 });
-  };
-
-  const zoomPickerAt = (factor, clientX = null, clientY = null) => {
-    const vp = pickerViewportRef.current;
-    if (!vp) return;
-    const rect = vp.getBoundingClientRect();
-    const px = clientX !== null ? clientX - rect.left : rect.width / 2;
-    const py = clientY !== null ? clientY - rect.top : rect.height / 2;
-
-    setPickerZoom((prevZoom) => {
-      const nextZoom = Math.min(Math.max(prevZoom * factor, 1), 5);
-      if (nextZoom <= 1.01) {
-        setPickerPan({ x: 0, y: 0 });
-        return 1;
-      }
-      const ratio = nextZoom / prevZoom;
-      setPickerPan((prevPan) => ({
-        x: px - (px - prevPan.x) * ratio,
-        y: py - (py - prevPan.y) * ratio,
-      }));
-      return nextZoom;
-    });
-  };
-
-  const handlePickerWheel = (e) => {
-    if (e.target.closest('[data-picker-hud]')) return;
-    e.preventDefault();
-    zoomPickerAt(e.deltaY < 0 ? 1.18 : 0.85, e.clientX, e.clientY);
-  };
-
   const handlePickerPointerDown = (e) => {
     if (e.target.closest('[data-picker-hud]')) return;
     if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
@@ -275,8 +264,8 @@ export default function NewPunchModal({
     pickerOriginRef.current = {
       x: e.clientX,
       y: e.clientY,
-      startPanX: pickerPan.x,
-      startPanY: pickerPan.y,
+      startPanX: pickerView.x,
+      startPanY: pickerView.y,
       moved: false,
     };
     setPickerDragging(true);
@@ -291,7 +280,7 @@ export default function NewPunchModal({
       origin.moved = true;
     }
     if (origin.moved) {
-      setPickerPan({ x: origin.startPanX + dx, y: origin.startPanY + dy });
+      panPickerTo(origin.startPanX + dx, origin.startPanY + dy);
     }
   };
 
@@ -307,13 +296,11 @@ export default function NewPunchModal({
     }
     setPickerDragging(false);
 
-    if (origin && !origin.moved && e.type === 'pointerup' && pickerSurfaceRef.current) {
-      const rect = pickerSurfaceRef.current.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const xPct = parseFloat(Math.min(Math.max(((e.clientX - rect.left) / rect.width) * 100, 0), 100).toFixed(1));
-      const yPct = parseFloat(Math.min(Math.max(((e.clientY - rect.top) / rect.height) * 100, 0), 100).toFixed(1));
-      const gridLocation = computeGridLocation(xPct, yPct);
-      setPinCoords({ x_pct: xPct, y_pct: yPct, gridLocation });
+    if (origin && !origin.moved && e.type === 'pointerup') {
+      // Percent of the drawing itself; a click on the margin around it places nothing
+      const spot = pickerPointToPct(e.clientX, e.clientY);
+      if (!spot) return;
+      setPinCoords({ ...spot, gridLocation: computeGridLocation(spot.x_pct, spot.y_pct) });
     }
   };
 
@@ -396,7 +383,7 @@ export default function NewPunchModal({
       aria-label="New punch item"
       onClick={onClose}
     >
-      <div className="modal-card" ref={panelRef} onClick={(e) => e.stopPropagation()} style={{ maxWidth: 620, maxHeight: '90vh', overflowY: 'auto', padding: 24 }}>
+      <div className="modal-card" ref={panelRef} onClick={(e) => e.stopPropagation()} style={{ maxWidth: 620, maxHeight: '90dvh', overflowY: 'auto', padding: 24 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div style={{ width: 34, height: 34, borderRadius: 8, backgroundColor: 'var(--amber-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--amber)' }}>
@@ -626,7 +613,6 @@ export default function NewPunchModal({
                     role="button"
                     tabIndex={0}
                     aria-label="Click on blueprint to place punch pin, drag to pan, scroll to zoom"
-                    onWheel={handlePickerWheel}
                     onPointerDown={handlePickerPointerDown}
                     onPointerMove={handlePickerPointerMove}
                     onPointerUp={handlePickerPointerUp}
@@ -646,7 +632,7 @@ export default function NewPunchModal({
                       overflow: 'hidden',
                       borderRadius: 6,
                       border: pinCoords ? '2px solid #059669' : '2px dashed #D97706',
-                      backgroundColor: '#FFFFFF',
+                      backgroundColor: 'var(--bg-canvas, #EDE8DE)',
                       cursor: pickerDragging && pickerOriginRef.current?.moved ? 'grabbing' : 'crosshair',
                       touchAction: 'none',
                       userSelect: 'none',
@@ -676,7 +662,7 @@ export default function NewPunchModal({
                     >
                       <button
                         type="button"
-                        onClick={() => zoomPickerAt(0.8)}
+                        onClick={() => zoomPickerBy(0.8)}
                         title="Zoom out"
                         aria-label="Zoom out blueprint preview"
                         style={{ background: 'none', border: 'none', color: '#FFFFFF', cursor: 'pointer', padding: 3, display: 'flex' }}
@@ -684,21 +670,21 @@ export default function NewPunchModal({
                         <ZoomOut size={12} aria-hidden="true" />
                       </button>
                       <span style={{ minWidth: 34, textAlign: 'center', fontFamily: 'var(--font-mono)' }}>
-                        {Math.round(pickerZoom * 100)}%
+                        {pickerZoomPct}%
                       </span>
                       <button
                         type="button"
-                        onClick={() => zoomPickerAt(1.25)}
+                        onClick={() => zoomPickerBy(1.25)}
                         title="Zoom in"
                         aria-label="Zoom in blueprint preview"
                         style={{ background: 'none', border: 'none', color: '#FFFFFF', cursor: 'pointer', padding: 3, display: 'flex' }}
                       >
                         <ZoomIn size={12} aria-hidden="true" />
                       </button>
-                      {pickerZoom > 1 && (
+                      {Math.abs(pickerZoomPct - 100) > 1 && (
                         <button
                           type="button"
-                          onClick={resetPickerView}
+                          onClick={() => fitPicker({ animate: true })}
                           title="Reset zoom"
                           aria-label="Reset blueprint preview zoom"
                           style={{ background: 'none', border: 'none', color: '#F59E0B', cursor: 'pointer', padding: 3, display: 'flex' }}
@@ -710,14 +696,17 @@ export default function NewPunchModal({
 
                     {/* Transformed Blueprint Surface + Locked Pin Marker */}
                     <div
-                      ref={pickerSurfaceRef}
                       style={{
-                        position: 'relative',
-                        width: '100%',
-                        height: '100%',
-                        transform: `translate(${pickerPan.x}px, ${pickerPan.y}px) scale(${pickerZoom})`,
+                        position: 'absolute',
+                        left: 0,
+                        top: 0,
+                        width: pickerSheetW,
+                        height: pickerSheetH,
+                        backgroundColor: '#FFFFFF',
+                        boxShadow: '0 1px 4px rgba(24, 24, 27, 0.16)',
+                        transform: `translate(${pickerView.x}px, ${pickerView.y}px) scale(${pickerView.zoom})`,
                         transformOrigin: '0 0',
-                        transition: pickerDragging ? 'none' : 'transform 80ms ease-out',
+                        transition: pickerSmooth && !pickerDragging ? 'transform 160ms ease-out' : 'none',
                       }}
                     >
                       {hasImageUrl && !imgFailed ? (
@@ -742,7 +731,8 @@ export default function NewPunchModal({
                             position: 'absolute',
                             left: `${pinCoords.x_pct}%`,
                             top: `${pinCoords.y_pct}%`,
-                            transform: `translate(-50%, -100%) scale(${1 / Math.max(1, pickerZoom * 0.65)})`,
+                            // Constant on-screen size whatever the zoom
+                            transform: `translate(-50%, -100%) scale(${1 / pickerView.zoom})`,
                             transformOrigin: '50% 100%',
                             pointerEvents: 'none',
                             display: 'flex',

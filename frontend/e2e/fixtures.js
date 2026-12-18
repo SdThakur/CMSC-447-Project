@@ -69,23 +69,34 @@ const SHEET_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="
 <path d="M120 520h560v460M680 120v280M900 120v860M900 640h580M1180 120v520"/></g>
 <g fill="none" stroke="#2b2b2b" stroke-width="2"><path d="M700 300h180M700 340h180M700 380h180"/></g></svg>`;
 
-function apiResponse(path, method) {
+/** The test sheet, placed in a real campus building so the form's picker finds it. */
+export const sheetInBuilding = { ...sheet, building_id: 'albin-o-kuhn-library', floor_level: '1st Floor' };
+
+/** Extra pins for scroll checks: `count` more items spread over the sheet. */
+export function manyPins(count) {
+  const extra = Array.from({ length: count }, (_, i) =>
+    pin(200 + i, `Check item ${200 + i}`, i % 3 === 0 ? 'open' : 'in_progress', 'electrical', 10 + ((i * 7) % 80), 10 + ((i * 11) % 80)));
+  return [...pins, ...extra];
+}
+
+function apiResponse(path, method, opts = {}) {
+  const allPins = opts.pins || pins;
   if (method !== 'GET') return {};
   if (path === '/api/auth/me') return user;
   if (path === '/api/auth/demo-status') return { enabled: false };
   if (path === '/api/projects') return [project];
-  if (/^\/api\/projects\/[^/]+\/sheets$/.test(path)) return [sheet];
-  if (/^\/api\/projects\/[^/]+\/pins$/.test(path) || path === '/api/pins') return pins;
+  if (/^\/api\/projects\/[^/]+\/sheets$/.test(path)) return opts.sheets || [sheet];
+  if (/^\/api\/projects\/[^/]+\/pins$/.test(path) || path === '/api/pins') return allPins;
   if (/^\/api\/projects\/[^/]+\/members$/.test(path)) return team;
   if (path === '/api/team') return team;
   if (path === '/api/documents') return documents;
   if (path === '/api/rbac/permissions') return {};
-  if (/^\/api\/pins\/[^/]+$/.test(path)) return pins.find((p) => path.endsWith(p.id)) || {};
+  if (/^\/api\/pins\/[^/]+$/.test(path)) return allPins.find((p) => path.endsWith(p.id)) || {};
   return [];
 }
 
 /** Stub the network. Call before the first navigation. */
-export async function stubNetwork(page) {
+export async function stubNetwork(page, opts = {}) {
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
     const local = url.hostname === '127.0.0.1' || url.hostname === 'localhost';
@@ -94,7 +105,7 @@ export async function stubNetwork(page) {
     }
     if (local && url.pathname.startsWith('/socket.io')) return route.abort();
     if (local && url.pathname.startsWith('/api/')) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(apiResponse(url.pathname, route.request().method())) });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(apiResponse(url.pathname, route.request().method(), opts)) });
     }
     if (local) return route.continue();
     return route.abort();
