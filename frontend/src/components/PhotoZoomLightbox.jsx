@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useRef } from 'react';
 import {
   X,
   ZoomIn,
@@ -9,6 +9,7 @@ import {
   Image as ImageIcon
 } from 'lucide-react';
 import { usePinchZoom } from '../hooks/usePinchZoom';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import './PhotoZoomLightbox.css';
 
 export default function PhotoZoomLightbox({
@@ -22,14 +23,8 @@ export default function PhotoZoomLightbox({
   const zoom = usePinchZoom({ min: 1, max: 8 });
   const scale = zoom.view.scale;
 
-  // Close on Escape
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  const panelRef = useRef(null);
+  useFocusTrap(panelRef, true, { onEscape: () => onClose() });
 
   const handleZoomIn = () => zoom.zoomBy(1.25);
   const handleZoomOut = () => zoom.zoomBy(0.8);
@@ -61,7 +56,7 @@ export default function PhotoZoomLightbox({
 
   return (
     <div className="photo-lightbox-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label={title}>
-      <div className="photo-lightbox-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="photo-lightbox-modal" ref={panelRef} onClick={(e) => e.stopPropagation()}>
         {/* Header HUD */}
         <div className="photo-lightbox-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

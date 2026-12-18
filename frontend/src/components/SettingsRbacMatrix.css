@@ -281,7 +281,7 @@
 }
 
 .rbac-save-note {
-  font-size: 12px;
+  font-size: var(--text-15);
   color: var(--text-muted, var(--graphite-60));
 }
 

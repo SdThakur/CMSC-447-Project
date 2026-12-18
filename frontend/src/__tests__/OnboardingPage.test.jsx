@@ -20,7 +20,7 @@ describe('OnboardingPage Component', () => {
     render(<OnboardingPage token={null} />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Missing Invitation Token/i)).toBeInTheDocument();
+      expect(screen.getByText(/This link is incomplete/i)).toBeInTheDocument();
     });
   });
 
@@ -30,7 +30,7 @@ describe('OnboardingPage Component', () => {
     render(<OnboardingPage token="expired-tok-123" />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Invitation Unavailable/i)).toBeInTheDocument();
+      expect(screen.getByText(/This invite can’t be used/i)).toBeInTheDocument();
       expect(screen.getByText(/This invitation link has expired or is invalid/i)).toBeInTheDocument();
     });
   });
@@ -108,7 +108,7 @@ describe('OnboardingPage Component', () => {
         token: 'valid-tok-123',
         password: 'Secret123'
       });
-      expect(screen.getByText(/Password Established!/i)).toBeInTheDocument();
+      expect(screen.getByText(/Password set/i)).toBeInTheDocument();
     });
   });
 });

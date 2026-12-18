@@ -7,3 +7,4 @@ export { Field, Input, Select, Textarea, SearchInput } from './Field';
 export { FilterBar } from './FilterBar';
 export { Notice, Toast, Spinner, EmptyState } from './Feedback';
 export { Dialog } from './Dialog';
+export { announce, initAnnouncer } from './announce';

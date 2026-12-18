@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import DocumentsPage from '../components/DocumentsPage';
 
 const mockGetDocuments = vi.fn();
@@ -78,8 +78,8 @@ describe('DocumentsPage', () => {
 
     expect(screen.getByText('RFI-014 Chilled Water Risers')).toBeInTheDocument();
     expect(screen.getByText('A-101 Engineering Building, Ground Floor')).toBeInTheDocument();
-    expect(screen.getByText('RFIs Filed')).toBeInTheDocument();
-    expect(screen.getByText('Submittals Filed')).toBeInTheDocument();
+    expect(screen.getAllByText('RFIs').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Submittals').length).toBeGreaterThan(0);
 
     // Navigate to Blueprint Viewer from Drawing Sets row
     fireEvent.click(screen.getByRole('button', { name: /Open Sheet/i }));
@@ -145,7 +145,7 @@ describe('DocumentsPage', () => {
     expect(dialog).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/Category/i), { target: { value: 'Specifications' } });
-    fireEvent.click(screen.getByRole('button', { name: /Save Document/i }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Upload document$/i }));
 
     await waitFor(() => {
       expect(mockUploadDocument).toHaveBeenCalledTimes(1);
@@ -177,7 +177,7 @@ describe('DocumentsPage', () => {
     // Non-matching search reveals recovery empty state and resets cleanly
     const searchInput = screen.getByLabelText(/Search documents by title or uploader/i);
     fireEvent.change(searchInput, { target: { value: 'nonexistent-spec-999' } });
-    expect(screen.getByText(/No documents found matching "nonexistent-spec-999"/i)).toBeInTheDocument();
+    expect(screen.getByText(/No documents match “nonexistent-spec-999”/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Clear Filters/i }));
     expect(screen.getByText('RFI-014 Chilled Water Risers')).toBeInTheDocument();

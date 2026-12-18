@@ -120,19 +120,9 @@
   background: var(--redline);
 }
 
-/* The one self-playing motion in the viewer: a new pin drops in and its
-   redline circle closes around it. */
+/* Motion 1 of 3 (see theme.css): a newly dropped pin drops onto the sheet. */
 .sheet-pin.is-new .sheet-pin__head {
   animation: sheet-pin-drop 200ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
-}
-.sheet-pin.is-new .sheet-pin__head::after {
-  content: '';
-  position: absolute;
-  inset: -10px;
-  border-radius: 50%;
-  border: 2px solid var(--redline);
-  animation: sheet-pin-ring 360ms ease-out 120ms both;
-  pointer-events: none;
 }
 
 @keyframes sheet-pin-drop {
@@ -140,27 +130,13 @@
   to { transform: none; opacity: 1; }
 }
 
-@keyframes sheet-pin-ring {
-  from { transform: scale(1.6); opacity: 0; }
-  50% { opacity: 1; }
-  to { transform: scale(1); opacity: 0; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .sheet-pin.is-new .sheet-pin__head {
-    animation: sheet-pin-fade 160ms linear both;
-  }
-  .sheet-pin.is-new .sheet-pin__head::after {
-    display: none;
+    animation: none;
   }
   .sheet-pin__head {
     transition: none;
   }
-}
-
-@keyframes sheet-pin-fade {
-  from { opacity: 0; }
-  to { opacity: 1; }
 }
 
 /* ==========================================================================

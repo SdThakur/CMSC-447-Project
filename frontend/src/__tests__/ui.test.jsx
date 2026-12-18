@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import {
   Avatar, Button, Dialog, EmptyState, Field, FilterBar, IconButton, Input, StatusChip, TradeBadge, initialsOf,
 } from '../ui';
@@ -152,3 +152,17 @@ describe('Avatar placeholders', () => {
     expect(screen.getByRole('img', { name: 'Ana Bell' })).toHaveTextContent('AB');
   });
 });
+
+describe('Toast announcements', () => {
+  it('speaks success politely and errors assertively through the shared regions', async () => {
+    const { Toast } = await import('../ui');
+    const { unmount } = render(<Toast type="success">Pin dropped.</Toast>);
+    await waitFor(() => expect(document.querySelector('[data-announcer="polite"]').textContent).toBe('Pin dropped.'));
+    // The visible toast is not itself a live region, so nothing is read twice
+    expect(document.querySelector('.ui-toast').getAttribute('aria-live')).toBeNull();
+    unmount();
+    render(<Toast type="error">Couldn’t save. Try again.</Toast>);
+    await waitFor(() => expect(document.querySelector('[data-announcer="assertive"]').textContent).toBe('Couldn’t save. Try again.'));
+  });
+});
+

@@ -26,7 +26,7 @@ import {
 } from '../data/rbac';
 import { api } from '../services/api';
 import { getPhotoCompressionPreset, setPhotoCompressionPreset } from '../utils/imageCompressor';
-import { Avatar, Button, Dialog, Field, Input, Notice, Select, isPlaceholderAvatar } from '../ui';
+import { Avatar, Button, Dialog, Field, Input, Notice, Select, announce, isPlaceholderAvatar } from '../ui';
 import './SettingsRbacMatrix.css';
 import './SettingsPage.css';
 
@@ -93,6 +93,7 @@ export default function SettingsPage({ currentUser, onUpdateUser, project, onSav
   const toastTimer = useRef(null);
   const flash = useCallback((text, tone = 'success') => {
     setToast({ text, tone });
+    announce(text, { assertive: tone === 'error' });
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 3000);
   }, []);
@@ -349,7 +350,7 @@ export default function SettingsPage({ currentUser, onUpdateUser, project, onSav
       </header>
 
       {toast && (
-        <div className={`settings-toast settings-toast--${toast.tone}`} role="status">
+        <div className={`settings-toast settings-toast--${toast.tone}`}>
           <CheckCircle2 size={16} aria-hidden="true" />
           <span>{toast.text}</span>
         </div>
