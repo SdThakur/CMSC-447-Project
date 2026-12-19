@@ -79,8 +79,12 @@ export function manyPins(count) {
   return [...pins, ...extra];
 }
 
-function apiResponse(path, method, opts = {}) {
+function apiResponse(path, method, opts = {}, body = null) {
   const allPins = opts.pins || pins;
+  // A created pin comes back with an id and the next item number
+  if (method === 'POST' && (path === '/api/pins' || /^\/api\/projects\/[^/]+\/pins$/.test(path))) {
+    return { ...(body || {}), id: 'pin-e2e-new', item_number: 104, created_at: '2026-12-18T12:00:00Z' };
+  }
   if (method !== 'GET') return {};
   if (path === '/api/auth/me') return user;
   if (path === '/api/auth/demo-status') return { enabled: false };
@@ -95,6 +99,8 @@ function apiResponse(path, method, opts = {}) {
   return [];
 }
 
+const safeJson = (req) => { try { return req.postDataJSON(); } catch (_) { return null; } };
+
 /** Stub the network. Call before the first navigation. */
 export async function stubNetwork(page, opts = {}) {
   await page.route('**/*', (route) => {
@@ -105,7 +111,7 @@ export async function stubNetwork(page, opts = {}) {
     }
     if (local && url.pathname.startsWith('/socket.io')) return route.abort();
     if (local && url.pathname.startsWith('/api/')) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(apiResponse(url.pathname, route.request().method(), opts)) });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(apiResponse(url.pathname, route.request().method(), opts, safeJson(route.request()))) });
     }
     if (local) return route.continue();
     return route.abort();

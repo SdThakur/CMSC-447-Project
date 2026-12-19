@@ -1,4 +1,7 @@
 import { test, expect } from '@playwright/test';
+import { createRequire } from 'node:module';
+
+const AXE_PATH = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 import { stubNetwork, signIn, manyPins, sheetInBuilding } from './fixtures.js';
 
 /**
@@ -112,36 +115,154 @@ test.describe('viewer zoom', () => {
     await page.mouse.click(pinBox.x + pinBox.width + 40, pinBox.y + pinBox.height + 40);
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText(/Grid [A-Z]-\d+ \(X \d/)).toBeVisible();
+    await expect(dialog.locator('.np-pin-status__value')).toHaveText(/Grid [A-Z]-\d+ \([\d.]+%, [\d.]+%\)/);
   });
 });
 
-test.describe('location picker in the form', () => {
-  test('wheel bursts stay small, and the pin lands where it was clicked', async ({ page }) => {
+/** Read "Grid D-3 (37.7%, 49.9%)" from the form. */
+async function placedSpot(page) {
+  const text = await page.getByRole('dialog').locator('.np-pin-status__value').innerText();
+  const m = /\(([\d.]+)%, ([\d.]+)%\)/.exec(text);
+  return { x: Number(m[1]), y: Number(m[2]) };
+}
+
+/** Click the point at (fx, fy) of a drawing element's box. */
+async function clickDrawingAt(page, box, fx, fy) {
+  await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
+}
+
+async function openFormFromRail(page) {
+  await page.locator('.desktop-rail').getByLabel('New punch item').click();
+  const form = page.getByRole('dialog');
+  await form.getByLabel('Building').selectOption('albin-o-kuhn-library');
+  await form.getByLabel('Floor').selectOption('1st Floor');
+  await expect(form.getByRole('application')).toBeVisible();
+  return form;
+}
+
+test.describe('the form', () => {
+  test('wheel bursts in the drawing stay small and never scroll the form', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, '/dashboard', 'main', { sheets: [sheetInBuilding] });
-    await page.locator('.desktop-rail').getByLabel('New punch item').click();
-    const form = page.getByRole('dialog');
-    await form.getByLabel('Building').selectOption('albin-o-kuhn-library');
-    await form.getByLabel('Floor / Level').selectOption('1st Floor');
-    const picker = page.getByRole('button', { name: /Click on blueprint to place punch pin/ });
-    await expect(picker).toBeVisible();
-    const hudZoom = picker.locator('[data-picker-hud] span');
+    const form = await openFormFromRail(page);
+    const hudZoom = form.locator('.sheet-picker__zoom');
     await expect(hudZoom).toHaveText('100%');
 
-    const box = await picker.boundingBox();
+    const box = await form.getByRole('application').boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     for (let i = 0; i < 60; i += 1) await page.mouse.wheel(0, -4);
     await page.waitForTimeout(200);
     const zoomed = Number((await hudZoom.innerText()).replace('%', ''));
     expect(zoomed).toBeGreaterThan(100);
     expect(zoomed).toBeLessThan(200);
-
-    // The modal body did not scroll while the drawing zoomed
-    expect(await page.locator('.modal-card').evaluate((el) => el.scrollTop)).toBe(0);
-
-    // Click the middle of the picker: the pin is placed there, inside 0-100
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    await expect(page.getByRole('dialog').getByText(/Grid [A-Z]-\d+ · X [\d.]+% · Y [\d.]+%/)).toBeVisible();
+    expect(await form.locator('.np-pane--details').evaluate((el) => el.scrollTop)).toBe(0);
   });
+
+  test('the same spot on the drawing gives the same x/y from the viewer and from the form', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, '/blueprints?sheet=sht-e2e-1', '.sheet-pin', { sheets: [sheetInBuilding] });
+
+    // Viewer: New punch here, click 40% across and 55% down the drawing
+    await page.getByRole('button', { name: 'New punch here' }).click();
+    const viewerSheet = await page.evaluate(() => {
+      const node = [...document.querySelectorAll('main div')].find((d) => String(d.style.transform).includes('scale('));
+      const r = node.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    });
+    await clickDrawingAt(page, viewerSheet, 0.4, 0.55);
+    const fromViewer = await placedSpot(page);
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+
+    // Form: same sheet, same point of the drawing
+    const form = await openFormFromRail(page);
+    const pickerSheet = await form.locator('.sheet-picker__sheet').boundingBox();
+    await clickDrawingAt(page, pickerSheet, 0.4, 0.55);
+    const fromForm = await placedSpot(page);
+
+    expect(Math.abs(fromViewer.x - 40)).toBeLessThanOrEqual(0.2);
+    expect(Math.abs(fromViewer.y - 55)).toBeLessThanOrEqual(0.2);
+    expect(Math.abs(fromForm.x - fromViewer.x)).toBeLessThanOrEqual(0.3);
+    expect(Math.abs(fromForm.y - fromViewer.y)).toBeLessThanOrEqual(0.3);
+  });
+
+  test('on a phone it is two steps, and Next asks for the pin first', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await open(page, '/dashboard', 'main', { sheets: [sheetInBuilding] });
+    await page.locator('.mobile-new-punch').click();
+    const form = page.getByRole('dialog');
+    await form.getByLabel('Building').selectOption('albin-o-kuhn-library');
+    await form.getByLabel('Floor').selectOption('1st Floor');
+
+    await form.getByRole('button', { name: 'Next: details' }).click();
+    await expect(form.locator('.np-pin-status')).toHaveText(/Place the pin on the drawing\./);
+    await expect(form.getByLabel(/Title/)).toBeHidden();
+
+    const box = await form.locator('.sheet-picker__sheet').boundingBox();
+    await clickDrawingAt(page, box, 0.5, 0.5);
+    await form.getByRole('button', { name: 'Next: details' }).click();
+    await expect(form.getByLabel(/Title/)).toBeVisible();
+    await expect(form.locator('.np-placed')).toBeVisible();
+    // The sticky footer stays on screen
+    const footer = await form.locator('.np-footer').boundingBox();
+    expect(footer.y + footer.height).toBeLessThanOrEqual(812);
+  });
+});
+
+test.describe('the form looks right', () => {
+  for (const [width, height] of [[375, 812], [1024, 768], [1440, 900]]) {
+    test(`at ${width}px, both steps`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page, '/dashboard', 'main', { sheets: [sheetInBuilding] });
+      if (width < 821) await page.locator('.mobile-new-punch').click();
+      else await page.locator('.desktop-rail').getByLabel('New punch item').click();
+      const form = page.getByRole('dialog');
+      await form.getByLabel('Building').selectOption('albin-o-kuhn-library');
+      await form.getByLabel('Floor').selectOption('1st Floor');
+      const box = await form.locator('.sheet-picker__sheet').boundingBox();
+      await clickDrawingAt(page, box, 0.62, 0.35);
+      const shot = { animations: 'disabled', maxDiffPixelRatio: 0.01 };
+      await expect(page).toHaveScreenshot(`new-punch-location-${width}.png`, shot);
+      if (width < 1024) {
+        await form.getByRole('button', { name: 'Next: details' }).click();
+        await expect(page).toHaveScreenshot(`new-punch-details-${width}.png`, shot);
+      }
+    });
+  }
+
+  test('has no serious accessibility issues, contrast included', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, '/dashboard', 'main', { sheets: [sheetInBuilding] });
+    await openFormFromRail(page);
+    await page.addScriptTag({ path: AXE_PATH });
+    const violations = await page.evaluate(async () => {
+      // eslint-disable-next-line no-undef
+      const res = await axe.run(document.querySelector('.np-dialog'), { resultTypes: ['violations'] });
+      return res.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
+        .map((v) => ({ id: v.id, help: v.help, nodes: v.nodes.slice(0, 4).map((n) => n.target.join(' ')) }));
+    });
+    expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
+  });
+});
+
+test('creating a punch item saves the spot, confirms, and offers View on drawing', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, '/dashboard', 'main', { sheets: [sheetInBuilding] });
+  const created = page.waitForRequest((r) => r.method() === 'POST' && /\/api\/.*pins/.test(new URL(r.url()).pathname));
+  const form = await openFormFromRail(page);
+  const box = await form.locator('.sheet-picker__sheet').boundingBox();
+  await clickDrawingAt(page, box, 0.3, 0.6);
+  await form.getByLabel(/Title/).fill('Loose closer arm');
+  await form.getByRole('radio', { name: 'Electrical' }).click();
+  await form.getByRole('button', { name: 'Create punch item' }).click();
+
+  const body = (await created).postDataJSON();
+  expect(body).toMatchObject({ title: 'Loose closer arm', trade: 'EL', sheet_id: 'sht-e2e-1' });
+  expect(Math.abs(body.x_pct - 30)).toBeLessThanOrEqual(0.3);
+  expect(Math.abs(body.y_pct - 60)).toBeLessThanOrEqual(0.3);
+
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const toast = page.locator('.ui-toast');
+  await expect(toast).toContainText('Punch item #104 created.');
+  await toast.getByRole('button', { name: 'View on drawing' }).click();
+  await expect(page).toHaveURL(/blueprints/);
 });

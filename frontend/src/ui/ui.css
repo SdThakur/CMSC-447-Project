@@ -408,6 +408,22 @@
 }
 .ui-toast--success svg { color: var(--go-on-dark); }
 .ui-toast--error { background: var(--danger); }
+/* A follow-up action inside a toast, e.g. "View on drawing" */
+.ui-toast__action {
+  min-height: 32px;
+  margin-left: 4px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ui-toast__action:hover { background: rgba(255, 255, 255, 0.12); }
+.ui-toast__action:focus-visible { outline: 2px solid var(--hivis); outline-offset: 2px; }
 
 /* ── Empty state & spinner ──────────────────────────────────────────────── */
 .ui-empty {

@@ -1,0 +1,170 @@
+/* Compact blueprint viewer used to place a new punch item (SheetPicker.jsx). */
+
+.sheet-picker {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.sheet-picker__viewport {
+  position: relative;
+  flex: 1;
+  min-height: 240px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(var(--graphite-14) 1px, transparent 1px);
+  background-size: 20px 20px;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.sheet-picker__viewport:focus-visible {
+  outline: 3px solid var(--blueline);
+  outline-offset: 2px;
+}
+
+.sheet-picker__viewport.is-dragging { cursor: grabbing; }
+
+/* Button and keyboard zoom ease in; wheel and drag follow the hand directly */
+.sheet-picker__sheet.is-smooth { transition: transform 160ms ease-out; }
+
+.sheet-picker__sheet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(24, 24, 27, 0.18), 0 8px 24px rgba(24, 24, 27, 0.08);
+  transform-origin: 0 0;
+}
+
+.sheet-picker__sheet img,
+.sheet-picker__sheet canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+/* The sheet's other items: orientation only */
+.sheet-picker__others {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.sheet-picker__other {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 3px solid var(--pin-color);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  opacity: 0.7;
+  transform: translate(-50%, -50%);
+}
+
+.sheet-picker__other.is-closed { border-style: dashed; opacity: 0.45; }
+
+/* The pin being placed: trade colour, tip on the exact spot */
+.sheet-picker__pin {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+}
+
+.sheet-picker__pin-head {
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 6px;
+  border: 3px solid var(--surface);
+  border-radius: 999px;
+  background: var(--pin-color, var(--hivis));
+  box-shadow: 0 0 0 2px var(--graphite), 0 4px 10px rgba(24, 24, 27, 0.35);
+  color: var(--text-inverse);
+  font-size: var(--text-12);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.sheet-picker__pin-stem {
+  width: 3px;
+  height: 12px;
+  margin-top: -1px;
+  border-radius: 0 0 2px 2px;
+  background: var(--graphite);
+}
+
+.sheet-picker__loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.75);
+  color: var(--text-secondary);
+  font-size: var(--text-13);
+  font-weight: 600;
+}
+
+.sheet-picker__hud {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--graphite);
+  box-shadow: 0 4px 14px rgba(24, 24, 27, 0.25);
+  color: var(--text-inverse);
+}
+
+.sheet-picker__hud button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-inverse);
+  cursor: pointer;
+}
+
+.sheet-picker__hud button:hover { background: rgba(255, 255, 255, 0.12); }
+
+.sheet-picker__hud button:focus-visible {
+  outline: 2px solid var(--hivis);
+  outline-offset: -2px;
+}
+
+.sheet-picker__hud button[aria-pressed='true'] { color: var(--hivis); }
+
+.sheet-picker__zoom {
+  min-width: 46px;
+  font-family: var(--font-mono);
+  font-size: var(--text-12);
+  font-weight: 700;
+  text-align: center;
+}
+
+@media (pointer: coarse) {
+  .sheet-picker__hud button { width: 44px; height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-picker__sheet.is-smooth { transition: none; }
+}
