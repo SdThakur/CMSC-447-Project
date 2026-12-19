@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { Search, X, MapPin, FileText, Users, Layers, ArrowRight } from 'lucide-react';
-import { TRADES } from '../data/mockData';
+import { TRADES } from '../data/constants';
+import { Avatar } from '../ui/Avatar';
 import { resolvePinAssignee } from '../utils/pinNormalize';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
@@ -322,11 +323,7 @@ export default function QuickSearchModal({
                   onMouseEnter={(e) => e.currentTarget.style.background = 'var(--surface-hover)'}
                   onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
                 >
-                  <img
-                    src={m.avatar}
-                    alt={m.name}
-                    style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover' }}
-                  />
+                  <Avatar src={m.avatar_url || m.avatar} name={m.name} size={28} />
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>{m.name}</div>
                     <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{m.role} • {m.organization}</div>

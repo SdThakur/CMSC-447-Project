@@ -40,6 +40,10 @@ import usePanZoom from '../hooks/usePanZoom';
 // Room kept clear for the floating HUD when fitting the sheet
 const VIEWER_INSETS = { top: 72, right: 84, bottom: 56, left: 16 };
 
+// Darkens faint lines while white paper stays close to white
+const DARK_LINES_KEY = 'punchlist-viewer-dark-lines';
+const DARK_LINES_FILTER = 'brightness(0.75) contrast(1.8)';
+
 function formatPinId(pin) {
   if (pin?.item_number != null) return `#${pin.item_number}`;
   const id = String(pin?.id || '');
@@ -222,6 +226,8 @@ export default function BlueprintViewer({
     contentWidth: sheetWidth,
     contentHeight: sheetHeight,
     fitKey: activeSheet?.id,
+    // Coming back to a sheet keeps the zoom and position you left it at
+    rememberAs: 'punchlist-sheet-view',
     // Room for the floating HUD: 72px top bar, 84px right toolbar, 56px bottom chips
     insets: VIEWER_INSETS,
     ignoreWheelSelector: '.slide-over-drawer, .drawer-backdrop, .floating-hud, .glass-hud, [data-no-canvas-zoom]',
@@ -254,6 +260,13 @@ export default function BlueprintViewer({
   }, [requestedTool, onToolConsumed]);
   const [showLayersMenu, setShowLayersMenu] = useState(false);
   const [layers, setLayers] = useState({ pins: true, grid: true, rooms: true, dimensions: true });
+  // Very thin CAD lines are hard to read when zoomed out; this darkens them
+  const [darkLines, setDarkLines] = useState(() => {
+    try { return localStorage.getItem(DARK_LINES_KEY) === '1'; } catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(DARK_LINES_KEY, darkLines ? '1' : '0'); } catch { /* not worth failing over */ }
+  }, [darkLines]);
 
   // Measurement tool state
   const [measurePoints, setMeasurePoints] = useState([]);
@@ -719,7 +732,8 @@ export default function BlueprintViewer({
                   height: activeSheet?.dimensions?.height || 900,
                   objectFit: 'contain',
                   userSelect: 'none',
-                  pointerEvents: 'none'
+                  pointerEvents: 'none',
+                  filter: darkLines ? DARK_LINES_FILTER : undefined
                 }}
                 draggable={false}
               />
@@ -733,7 +747,8 @@ export default function BlueprintViewer({
                   objectFit: 'contain',
                   userSelect: 'none',
                   pointerEvents: 'none',
-                  backgroundColor: '#FFFFFF'
+                  backgroundColor: '#FFFFFF',
+                  filter: darkLines ? DARK_LINES_FILTER : undefined
                 }}
               />
             )}
@@ -1101,6 +1116,10 @@ export default function BlueprintViewer({
               <label>
                 <input type="checkbox" checked={layers.rooms} onChange={(e) => setLayers({ ...layers, rooms: e.target.checked })} />
                 <span>Room names</span>
+              </label>
+              <label>
+                <input type="checkbox" checked={darkLines} onChange={(e) => setDarkLines(e.target.checked)} />
+                <span>Darker lines</span>
               </label>
             </fieldset>
           )}
