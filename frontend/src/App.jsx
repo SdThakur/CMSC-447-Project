@@ -56,7 +56,7 @@ import {
   TRADE_PARTNERS,
   DOCUMENTS,
   FIELD_PHOTOS
-} from './data/mockData';
+} from './data/constants';
 import { umbcBuildings, getBuildingById, sheetMatchesBuildingAndFloor } from './data/umbcBuildings';
 
 import './styles/theme.css';
@@ -67,8 +67,9 @@ const DEMO_USER = {
   email: 'demo@punchlistpro.demo',
   role: 'owner',
   company: 'Guest Walkthrough (Read-Only)',
-  avatar: 'https://ui-avatars.com/api/?name=Demo+Visitor&background=64748B&color=fff&bold=true',
-  avatar_url: 'https://ui-avatars.com/api/?name=Demo+Visitor&background=64748B&color=fff&bold=true',
+  // No photo: the avatar shows the person's initials
+  avatar: null,
+  avatar_url: null,
   isDemo: true,
 };
 
@@ -182,7 +183,7 @@ export default function App() {
   const _handleLoginUser = useCallback((userInfo) => {
     if (!userInfo) return;
     const isDemoUser = Boolean(userInfo.isDemo && userInfo.email === 'demo@punchlistpro.demo');
-    const resolvedAvatar = userInfo.avatar_url || userInfo.avatar || DEMO_USER.avatar_url;
+    const resolvedAvatar = userInfo.avatar_url || userInfo.avatar || null;
     const finalUser = {
       ...userInfo,
       isDemo: isDemoUser,
@@ -206,12 +207,14 @@ export default function App() {
     setSheets([]);
     setPunchItems([]);
     setCurrentUser(DEMO_USER);
+    // api.logout clears this user's offline cache, so it runs while the
+    // saved user still says whose cache that is.
+    try {
+      await api.logout();
+    } catch (_) {}
     try {
       localStorage.removeItem('punchlist_user');
       localStorage.removeItem('punchlist_auth_token');
-    } catch (_) {}
-    try {
-      await api.logout();
     } catch (_) {}
   }, []);
 
@@ -412,9 +415,10 @@ export default function App() {
         const dbSheets = sheetsRes.value;
         if (Array.isArray(dbSheets) && dbSheets.length > 0) {
           setSheets(prev => {
+            // The server's list wins; only sheets added offline and not yet synced stay
             const dbIds = new Set(dbSheets.map(s => s.id));
-            const remaining = prev.filter(s => !dbIds.has(s.id));
-            return [...dbSheets, ...remaining];
+            const offlinePending = prev.filter(s => s.is_offline_pending && !dbIds.has(s.id));
+            return [...dbSheets, ...offlinePending];
           });
           const opened = openedRouteRef.current;
           openedRouteRef.current = null;

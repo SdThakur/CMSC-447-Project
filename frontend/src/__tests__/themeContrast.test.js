@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { TRADES } from '../data/mockData';
+import { TRADES } from '../data/constants';
 
 const css = readFileSync(resolve(__dirname, '../styles/theme.css'), 'utf8');
 const rootBlock = css.slice(css.indexOf(':root {'), css.indexOf('\n}', css.indexOf(':root {')));

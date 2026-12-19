@@ -1,6 +1,6 @@
 import React from 'react';
 import { Ban, CheckCircle2, Circle, Clock, Eye, Loader, Mail, X } from 'lucide-react';
-import { TRADES } from '../data/mockData';
+import { TRADES } from '../data/constants';
 import { cx } from './Button';
 
 /** Small label. tone: neutral | muted | go | hold | info | danger | review | plain */

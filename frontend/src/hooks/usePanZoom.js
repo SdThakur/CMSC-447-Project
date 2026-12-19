@@ -96,6 +96,9 @@ export default function usePanZoom({
   maxFitScale = 1.2,
   ignoreWheelSelector = null,
   enabled = true,
+  // When set, each drawing's last view (keyed by fitKey) is kept for this
+  // browser session and restored instead of refitting
+  rememberAs = null,
 }) {
   // A callback ref that also has .current, so the effects below re-run when the
   // container mounts later (both screens render it only once a sheet exists).
@@ -163,6 +166,45 @@ export default function usePanZoom({
     setRawView(next);
   }, [markSmooth]);
 
+  // Saved views: restored only if the screen is about the same size as when the
+  // view was saved, so a rotated tablet refits instead of showing a corner.
+  const rememberRef = useRef({ prefix: rememberAs, key: fitKey });
+  rememberRef.current = { prefix: rememberAs, key: fitKey };
+  const savedViewFor = useCallback((key) => {
+    const { prefix } = rememberRef.current;
+    if (!prefix || key == null) return null;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(`${prefix}:${key}`) || 'null');
+      if (!saved || ![saved.zoom, saved.x, saved.y, saved.w, saved.h].every(Number.isFinite)) return null;
+      const { width, height } = sizeRef.current;
+      const similar = (a, b) => Math.abs(a - b) / Math.max(b, 1) <= 0.2;
+      return similar(width, saved.w) && similar(height, saved.h) ? { zoom: saved.zoom, x: saved.x, y: saved.y } : null;
+    } catch {
+      return null;
+    }
+  }, []);
+  const viewKeyRef = useRef(fitKey);
+  const fitOrRestore = useCallback(() => {
+    fit();
+    viewKeyRef.current = rememberRef.current.key;
+    const saved = savedViewFor(viewKeyRef.current);
+    if (saved) setView(saved);
+  }, [fit, savedViewFor, setView]);
+
+  useEffect(() => {
+    if (!rememberAs) return undefined;
+    // Save the settled view only: a change of drawing re-runs this before the
+    // timer fires, so one sheet's view is never stored under another
+    const timer = setTimeout(() => {
+      const { width: w, height: h } = sizeRef.current;
+      if (!w || !h || viewKeyRef.current == null) return;
+      try {
+        sessionStorage.setItem(`${rememberAs}:${viewKeyRef.current}`, JSON.stringify({ ...view, w, h }));
+      } catch { /* storage full or blocked: not worth failing over */ }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [view, rememberAs]);
+
   /** Container-relative point for a client (viewport) point; the centre when omitted. */
   const toContainerPoint = useCallback((clientX, clientY) => {
     const el = containerRef.current;
@@ -205,7 +247,7 @@ export default function usePanZoom({
       const hadSize = sizeRef.current.width > 0 && sizeRef.current.height > 0;
       sizeRef.current = { width, height };
       if (!width || !height) return;
-      if (!hadSize) fit();
+      if (!hadSize) fitOrRestore();
       else setView((prev) => prev);
     };
     measure();
@@ -213,13 +255,13 @@ export default function usePanZoom({
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [node, fit, setView]);
+  }, [node, fitOrRestore, setView]);
 
   // Refit only when a different drawing is shown (fitKey, usually the sheet id),
   // never because the same sheet arrived again as a new object.
   useLayoutEffect(() => {
-    fit();
-  }, [fitKey, contentWidth, contentHeight, fit]);
+    fitOrRestore();
+  }, [fitKey, contentWidth, contentHeight, fitOrRestore]);
 
   // Wheel zoom: native, non-passive, batched per animation frame.
   const ignoreRef = useRef(ignoreWheelSelector);
