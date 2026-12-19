@@ -17,7 +17,7 @@ import {
 import { usePinchZoom } from '../hooks/usePinchZoom';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { FilterBar, EmptyState } from '../ui';
-import { TRADES } from '../data/mockData';
+import { TRADES } from '../data/constants';
 import { api } from '../services/api';
 import './PhotosPage.css';
 

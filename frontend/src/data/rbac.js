@@ -120,7 +120,7 @@ export const CAPABILITY_KEYS = RBAC_CAPABILITY_GROUPS.flatMap((group) =>
 
 /**
  * Permissions matrix — 6 canonical rows × 14 capabilities.
- * Used by SettingsPage "Role Permissions" tab, mockData INITIAL_SETTINGS, and live checks.
+ * Used by SettingsPage "Role Permissions" tab, constants.js INITIAL_SETTINGS, and live checks.
  */
 export const ROLE_PERMISSIONS = [
   {

@@ -1,7 +1,6 @@
 /**
- * PunchList Pro — Mock Data Store
- * All dates set in September 2026.
- * Typed entities for Enterprise Construction Field Operations.
+ * App constants: the trade list, the default project, and the starting values
+ * for state that the backend fills in. Nothing here is sample data.
  */
 import { ROLE_PERMISSIONS } from './rbac';
 
@@ -47,34 +46,13 @@ export const SHEETS = [];
 // Punch items start empty — created by users via the New Punch modal on uploaded blueprints
 export const INITIAL_PUNCH_ITEMS = [];
 
-// No mock users — roster is loaded exclusively from the backend API
-export const TEAM_MEMBERS = [];
-
 export const TRADE_PARTNERS = [];
 
 // Field photos start empty — captured photos are linked to punch items created by field users
 export const FIELD_PHOTOS = [];
 
-
-
 // Documents start empty — populated from user uploads or drawing sheets
 export const DOCUMENTS = [];
-
-export const CURRENT_USER = {
-  id: '00000000-0000-0000-0000-000000000001',
-  name: 'Satya Thakur',
-  email: 'uw61778@umbc.edu',
-  role: 'admin',
-  company: 'UMBC Facility Operations',
-  avatar: 'https://ui-avatars.com/api/?name=Satya+Thakur&background=D97706&color=fff&bold=true',
-  avatar_url: 'https://ui-avatars.com/api/?name=Satya+Thakur&background=D97706&color=fff&bold=true'
-};
-
-export const PRODUCT_STATS = {
-  resolutionRate: '98.4%',
-  punchesClosed: '14,820',
-  activeSheets: '340+'
-};
 
 export const INITIAL_SETTINGS = {
   projectName: 'UMBC Campus',

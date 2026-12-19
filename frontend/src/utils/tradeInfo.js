@@ -1,4 +1,4 @@
-import { TRADES } from '../data/mockData';
+import { TRADES } from '../data/constants';
 
 const DISCIPLINE_TO_TRADE = {
   architectural: 'AC',
