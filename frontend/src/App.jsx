@@ -262,15 +262,17 @@ export default function App() {
       return false;
     }
   });
-  const [newPunchCoords, setNewPunchCoords] = useState(null);
+  // How the open New punch form was started: { sheetId, location, source }
+  const [punchStart, setPunchStart] = useState(() => ({ sheetId: null, location: null, source: 'link' }));
   const [pendingPunchDraft, setPendingPunchDraft] = useState(null);
   // One short confirmation at a time, named after the action that caused it
   const [appToast, setAppToast] = useState(null); // { type, message }
   const appToastTimer = useRef(null);
-  const showAppToast = useCallback((message, type = 'success') => {
-    setAppToast({ message, type });
+  // action: optional { label, onClick } shown as a button; such toasts stay longer
+  const showAppToast = useCallback((message, type = 'success', action = null) => {
+    setAppToast({ message, type, action });
     clearTimeout(appToastTimer.current);
-    appToastTimer.current = setTimeout(() => setAppToast(null), 3500);
+    appToastTimer.current = setTimeout(() => setAppToast(null), action ? 8000 : 3500);
   }, []);
   useEffect(() => () => clearTimeout(appToastTimer.current), []);
   const [reopenPunchAfterUpload, setReopenPunchAfterUpload] = useState(false);
@@ -744,7 +746,7 @@ export default function App() {
     }
     if (reopenPunchAfterUpload) {
       setReopenPunchAfterUpload(false);
-      setIsNewPunchModalOpen(true);
+      startPunch({ sheetId: firstSheet?.id || null, source: 'upload' });
     } else {
       setActiveModule('blueprints');
     }
@@ -1308,10 +1310,19 @@ export default function App() {
     return uploaded;
   };
 
-  const handleCreatePinAtCoords = (coords) => {
+  /**
+   * The one way to open the New punch form. Rail, mobile and dashboard buttons pass
+   * nothing and the form starts on the location; the viewer passes the sheet and the
+   * spot it was given, and the form starts on the details.
+   */
+  function startPunch({ sheetId = null, location = null, source = 'button' } = {}) {
     if (!canDropPins) return;
-    setNewPunchCoords(coords);
+    setPunchStart({ sheetId, location, source });
     setIsNewPunchModalOpen(true);
+  }
+
+  const handleCreatePinAtCoords = (coords) => {
+    startPunch({ sheetId: activeSheet?.id || null, location: coords, source: 'viewer' });
   };
 
   const handleAssignPunch = useCallback(async (punchId, payload) => {
@@ -1339,6 +1350,8 @@ export default function App() {
     const projectId = activeProject?.id || 'proj-1';
     const targetSheetId = newPunch.sheetId || activeSheet?.id;
 
+    // createPin uploads photoFile (compressed) once the pin exists
+    const { photoFile, ...pinFields } = newPunch;
     const persistedPin = await api.createPin({
       ...newPunch,
       project_id: projectId,
@@ -1347,7 +1360,7 @@ export default function App() {
     });
 
     const savedPin = normalizePin({
-      ...newPunch,
+      ...pinFields,
       ...persistedPin,
       sheetId: persistedPin?.sheet_id || targetSheetId,
       gridLocation: persistedPin?.grid_location || newPunch.gridLocation,
@@ -1355,7 +1368,23 @@ export default function App() {
     });
 
     setPendingPunchDraft(null);
-    showAppToast(persistedPin?.is_offline_pending ? 'Pin dropped. It will sync when you’re back online.' : 'Pin dropped.');
+    const photoMissing = Boolean(photoFile) && !(Array.isArray(persistedPin?.photos) && persistedPin.photos.length > 0);
+    if (persistedPin?.is_offline_pending) {
+      showAppToast(photoMissing
+        ? 'Saved on this device. It will sync when you’re back online; add the photo then.'
+        : 'Saved on this device. It will sync when you’re back online.', 'info');
+    } else if (photoMissing) {
+      showAppToast('Punch item created, but its photo didn’t upload. Add it from the item.', 'error', {
+        label: 'Open item',
+        onClick: () => handleSelectPunchFromAnywhere(savedPin),
+      });
+    } else {
+      const number = savedPin.item_number ?? persistedPin?.item_number;
+      showAppToast(number != null ? `Punch item #${number} created.` : 'Punch item created.', 'success', {
+        label: 'View on drawing',
+        onClick: () => handleSelectPunchFromAnywhere(savedPin),
+      });
+    }
     setPunchItems(prev => [savedPin, ...prev.filter(p => p.id !== savedPin.id)]);
     setSelectedPinId(savedPin.id);
     setSheets(prev =>
@@ -1556,7 +1585,7 @@ export default function App() {
         queuedCount={queuedCount}
         onToggleSyncState={handleToggleSyncState}
         onOpenQuickSearch={isDemoMode ? undefined : () => setIsQuickSearchOpen(true)}
-        onNewPunch={canDropPins ? () => setIsNewPunchModalOpen(true) : undefined}
+        onNewPunch={canDropPins ? () => startPunch({ source: 'shell' }) : undefined}
         onLogout={handleLogout}
       >
         {/* 4.2 Dashboard View (or Basic Overview in Demo Mode) */}
@@ -1572,10 +1601,7 @@ export default function App() {
               auditLogs={isDemoMode ? [] : auditLogs}
               onClearLogs={isDemoMode ? undefined : handleClearLogs}
               onOpenBlueprint={isDemoMode ? undefined : () => setActiveModule('blueprints')}
-              onNewPunch={canDropPins ? () => {
-                setNewPunchCoords({ x_pct: 50.0, y_pct: 50.0, gridLocation: 'D-3' });
-                setIsNewPunchModalOpen(true);
-              } : undefined}
+              onNewPunch={canDropPins ? () => startPunch({ source: 'dashboard' }) : undefined}
               onUploadBlueprint={canManageBlueprints ? () => handleOpenUploadBlueprint('new') : undefined}
               onExportProject={isDemoMode ? undefined : (canExportProject ? () => setIsExportModalOpen(true) : undefined)}
               onSelectPunch={isDemoMode ? undefined : handleSelectPunchFromAnywhere}
@@ -1748,13 +1774,13 @@ export default function App() {
               isOpen={isNewPunchModalOpen}
               onClose={() => {
                 setIsNewPunchModalOpen(false);
-                setNewPunchCoords(null);
                 setPendingPunchDraft(null);
               }}
               onSubmit={handleAddNewPunch}
+              start={punchStart}
               activeSheet={activeSheet}
-              initialCoords={newPunchCoords}
               sheets={sheets}
+              pins={punchItems}
               selectedBuildingId={selectedBuildingId}
               selectedFloorId={selectedFloorId}
               initialDraft={pendingPunchDraft}
@@ -1767,17 +1793,6 @@ export default function App() {
                 setBlueprintTargetSheet(null);
                 setIsNewPunchModalOpen(false);
                 setIsBlueprintUploadOpen(true);
-              }}
-              onPickCoordsOnFullViewer={({ sheet, draft }) => {
-                setPendingPunchDraft(draft || null);
-                if (sheet) {
-                  setActiveSheet(sheet);
-                  if (sheet.building_id) setSelectedBuildingId(sheet.building_id);
-                  if (sheet.floor_level) setSelectedFloorId(sheet.floor_level);
-                }
-                setBlueprintViewerTool('dropPin');
-                setIsNewPunchModalOpen(false);
-                setActiveModule('blueprints');
               }}
             />
           </Suspense>
@@ -1803,7 +1818,7 @@ export default function App() {
                 setIsBlueprintUploadOpen(false);
                 if (reopenPunchAfterUpload) {
                   setReopenPunchAfterUpload(false);
-                  setIsNewPunchModalOpen(true);
+                  startPunch({ source: 'upload' });
                 }
               }}
               onUploaded={handleSheetsUploaded}
@@ -1811,7 +1826,22 @@ export default function App() {
           </Suspense>
         )}
 
-        {appToast && <Toast type={appToast.type}>{appToast.message}</Toast>}
+        {appToast && (
+          <Toast type={appToast.type}>
+            {appToast.action ? (
+              <>
+                {appToast.message}{' '}
+                <button
+                  type="button"
+                  className="ui-toast__action"
+                  onClick={() => { appToast.action.onClick(); setAppToast(null); }}
+                >
+                  {appToast.action.label}
+                </button>
+              </>
+            ) : appToast.message}
+          </Toast>
+        )}
 
         {/* Export Project Deliverables Modal (.pdf / .xlsx / .csv) */}
         {isExportModalOpen && (

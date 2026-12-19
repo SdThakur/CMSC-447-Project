@@ -12,7 +12,7 @@ Fixes for five reported problems, and one creation flow that works the same from
 | 6 | Creation form looks dated | ~960 lines of inline styles outside the design system | P5 |
 
 ## Status
-- **P1-P3 built** on `feat/punch-p1-p3`, not committed yet. Checked with 191 unit tests and 35 Playwright checks in Chrome (12 new: scrolling at three widths, the mobile button, wheel bursts, zoom limits, clicks off the drawing, the form's picker).
+- **P1-P3 built** on `feat/punch-p1-p3`. Checked with 191 unit tests and 35 Playwright checks in Chrome (12 new: scrolling at three widths, the mobile button, wheel bursts, zoom limits, clicks off the drawing, the form's picker).
 - Changed from the plan while building:
   - The mobile button shows on Dashboard, Documents and Photos. Blueprints already has "New punch here" in its toolbar, where a floating button would cover the zoom controls.
   - There is no Blueprints item in the navigation; the map icon went on the building and sheet selector in the top bar.
@@ -20,7 +20,17 @@ Fixes for five reported problems, and one creation flow that works the same from
   - The table header does not stick: a table that scrolls sideways can't also stick to the page. Column titles scroll with the page.
   - The pin drawer's body could not scroll either (a flex child without `min-height: 0`); fixed with P1.
   - The form's picker now lays the drawing out at the sheet's own size, so it measures pins the same way as the viewer. This is the coordinate fix planned for P4, done early because P3 needed it. Pins saved from the picker before this change may sit slightly off on sheets whose shape differs from the picker box.
-- **P4 and P5 not started.**
+- **P1-P3 merged** (PR #12).
+- **P4-P5 built** on `feat/punch-p4-p5`, not committed yet. Checked with 198 unit tests (7 new for the form) and 42 Playwright checks (7 new: both flows give the same x/y, phone steps, wheel bursts in the form, a full save with its toast, screenshots of the form at 375, 1024 and 1440px, axe).
+- Changed from the plan while building P4-P5:
+  - The form's map is `viewer/SheetPicker.jsx`, a compact viewer that shares the zoom engine, the coordinate maths and the trade colours with the full viewer, not the full viewer component itself. The full viewer still draws its own surface; sharing that too is a later refactor.
+  - The sheet's other items show in the form as plain trade-coloured markers, not numbered pins: dimmed numbered pins failed contrast and were focusable buttons inside a hidden layer.
+  - "Pick the spot in the full-screen viewer" is gone; "Full screen" now enlarges the drawing inside the form, so nothing has to be carried across pages.
+  - The photo goes through `api.createPin`, which already compressed and uploaded a photo given with the pin. If it doesn't upload, the toast says so and offers to open the item.
+  - On screens up to 820px the dashboard's New punch button is hidden; the floating button does the same job there.
+  - Open question 2 is settled as recommended: from a button, the form starts on the sheet last viewed, with building and floor above it.
+  - Field error text stays at the kit's 12px (`ui-field__error`); changing it would change every form.
+
 
 ---
 

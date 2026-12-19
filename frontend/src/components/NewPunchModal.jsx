@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { X, MapPin, AlertTriangle, Upload, CheckCircle2, Crosshair, Maximize2, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Camera, MapPinPlus, Trash2, Upload, X } from 'lucide-react';
 import { TRADES, TRADE_PARTNERS } from '../data/mockData';
 import {
   umbcBuildings,
@@ -7,322 +7,210 @@ import {
   getFloorsForBuilding,
   sheetMatchesBuildingAndFloor,
 } from '../data/umbcBuildings';
-import { renderPdfToCanvas, drawCadArchitecturalPlan } from '../services/pdfRenderer';
 import { computeGridLocation } from '../utils/blueprintCoords';
 import { fetchAssignablePartners } from '../utils/pinNormalize';
+import { pinIsOnSheet } from '../utils/tradeInfo';
 import { api } from '../services/api';
 import { useFocusTrap } from '../hooks/useFocusTrap';
-import usePanZoom from '../hooks/usePanZoom';
+import { Button, Field, IconButton, Input, Notice, Select, Spinner, Textarea } from '../ui';
+import SheetPicker, { sheetSource } from './viewer/SheetPicker';
+import './NewPunchModal.css';
 
-// Margin kept around the drawing in the small location picker
-const PICKER_INSETS = { top: 8, right: 8, bottom: 8, left: 8 };
+const PRIORITIES = [
+  { value: 'Critical', label: 'Critical', hint: 'Safety or code issue' },
+  { value: 'High', label: 'High' },
+  { value: 'Medium', label: 'Medium' },
+  { value: 'Low', label: 'Low' },
+];
 
+// Short trade names for the chips; the full name is the tooltip
+const SHORT_TRADE = {
+  MP: 'Mechanical', AC: 'Architectural', EL: 'Electrical', FP: 'Fire protection',
+  ST: 'Structural', GL: 'Glazing', DW: 'Drywall', FL: 'Flooring',
+};
+const shortTradeName = (code, name) => SHORT_TRADE[code] || String(name).split(/\s+[/&]\s+/)[0];
+
+const defaultDeadline = () => new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+
+const hasDrawing = (s) => {
+  const src = sheetSource(s);
+  return Boolean(src.imageUrl || src.pdfUrl);
+};
+
+/** "a title and the pin on the drawing" */
+const joinWords = (parts) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`);
+
+/**
+ * New punch item: where it is, then what it is.
+ *
+ * Every way into it (the New punch buttons, the viewer's "New punch here") goes
+ * through App's startPunch and lands here. `start.location` is set when the spot was
+ * already picked on the full viewer; otherwise the form starts on the location.
+ *
+ * Wide screens (1024px and up) show the drawing and the details side by side. Smaller
+ * screens show two steps, Location and Details, with the actions in a sticky footer.
+ */
 export default function NewPunchModal({
   isOpen,
   onClose,
   onSubmit,
-  activeSheet,
-  initialCoords,
+  start = null,
   sheets = [],
+  pins = [],
+  activeSheet = null,
   selectedBuildingId = '',
   selectedFloorId = '',
-  onRequestBlueprintUpload,
-  onPickCoordsOnFullViewer,
   initialDraft = null,
+  onRequestBlueprintUpload,
 }) {
-  const defaultDeadline = () => new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  const draft = initialDraft || {};
+  const startSheet = useMemo(
+    () => sheets.find((s) => s.id === (draft.selectedSheetId || start?.sheetId)) || activeSheet || null,
+    // Only the sheet the form opened with; later sheet changes are the user's choice
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
 
-  const [trade, setTrade] = useState(() => initialDraft?.trade || 'AC');
-  const [title, setTitle] = useState(() => initialDraft?.title || '');
-  const [description, setDescription] = useState(() => initialDraft?.description || '');
-  const [priority, setPriority] = useState(() => initialDraft?.priority || 'High');
-  const [room, setRoom] = useState(() => initialDraft?.room || '');
-  const [deadline, setDeadline] = useState(() => initialDraft?.deadline || defaultDeadline());
+  const [trade, setTrade] = useState(draft.trade || 'AC');
+  const [title, setTitle] = useState(draft.title || '');
+  const [description, setDescription] = useState(draft.description || '');
+  const [priority, setPriority] = useState(draft.priority || 'High');
+  const [room, setRoom] = useState(draft.room || '');
+  const [deadline, setDeadline] = useState(draft.deadline || defaultDeadline());
   const [partners, setPartners] = useState(TRADE_PARTNERS);
-  const [selectedPartnerId, setSelectedPartnerId] = useState(() => initialDraft?.selectedPartnerId || '');
-  const [buildingId, setBuildingId] = useState(
-    () => initialDraft?.buildingId || activeSheet?.building_id || selectedBuildingId || ''
-  );
-  const [floorLevel, setFloorLevel] = useState(
-    () => initialDraft?.floorLevel || activeSheet?.floor_level || selectedFloorId || ''
-  );
-  const [selectedSheetId, setSelectedSheetId] = useState(() => initialDraft?.selectedSheetId || activeSheet?.id || '');
-  const [pinCoords, setPinCoords] = useState(() => initialCoords || initialDraft?.pinCoords || null);
+  const [selectedPartnerId, setSelectedPartnerId] = useState(draft.selectedPartnerId || '');
+  const [buildingId, setBuildingId] = useState(() => draft.buildingId || startSheet?.building_id || selectedBuildingId || '');
+  const [floorLevel, setFloorLevel] = useState(() => {
+    if (draft.floorLevel) return draft.floorLevel;
+    if (startSheet?.floor_level) return startSheet.floor_level;
+    const b = startSheet?.building_id || selectedBuildingId;
+    return selectedFloorId || (b ? getFloorsForBuilding(b)[0] : '') || '';
+  });
+  const [selectedSheetId, setSelectedSheetId] = useState(draft.selectedSheetId || startSheet?.id || '');
+  const [pinCoords, setPinCoords] = useState(() => start?.location || draft.pinCoords || null);
+  const [photo, setPhoto] = useState(null); // { file, url }
+  const [step, setStep] = useState(() => (start?.location || draft.pinCoords ? 'details' : 'location'));
+  const [mapExpanded, setMapExpanded] = useState(false);
+  const [showErrors, setShowErrors] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const pickerCanvasRef = useRef(null);
-  const pickerOriginRef = useRef(null);
-  const [pickerDragging, setPickerDragging] = useState(false);
-  const [pdfLoading, setPdfLoading] = useState(false);
-  const [pdfFailed, setPdfFailed] = useState(false);
-  const [imgFailed, setImgFailed] = useState(false);
+
+  const titleRef = useRef(null);
+  const panelRef = useRef(null);
+  const headingId = useId();
 
   useEffect(() => {
-    if (!isOpen) return;
-    setSubmitError('');
-    setIsSubmitting(false);
-    if (initialDraft) {
-      setTrade(initialDraft.trade || 'AC');
-      setTitle(initialDraft.title || '');
-      setDescription(initialDraft.description || '');
-      setPriority(initialDraft.priority || 'High');
-      setRoom(initialDraft.room || '');
-      setDeadline(initialDraft.deadline || defaultDeadline());
-      setSelectedPartnerId(initialDraft.selectedPartnerId || '');
-      setBuildingId(initialDraft.buildingId || '');
-      setFloorLevel(initialDraft.floorLevel || '');
-      setSelectedSheetId(initialDraft.selectedSheetId || '');
-      setPinCoords(initialCoords || initialDraft.pinCoords || null);
-    } else {
-      const initBld = activeSheet?.building_id || selectedBuildingId || '';
-      const initFloors = initBld ? getFloorsForBuilding(initBld) : [];
-      const initFloor = activeSheet?.floor_level || selectedFloorId || initFloors[0] || '';
-      setBuildingId(initBld);
-      setFloorLevel(initFloor);
-      setSelectedSheetId(activeSheet?.id || '');
-      setPinCoords(initialCoords || null);
-    }
-  }, [isOpen, initialDraft, initialCoords, activeSheet, selectedBuildingId, selectedFloorId]);
-
-  useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) return undefined;
     let active = true;
-
-    async function loadContractors() {
-      try {
-        const list = await fetchAssignablePartners(api);
-        if (!active) return;
-
-        if (list.length > 0) {
-          setPartners(list);
-          const defaultSub = list.find((p) => p.role === 'sub_contractor') || list[0];
-          setSelectedPartnerId((prev) => prev || defaultSub.id);
-        }
-      } catch (err) {
-        console.warn('Could not load project team members:', err);
-      }
-    }
-
-    loadContractors();
+    fetchAssignablePartners(api)
+      .then((list) => {
+        if (!active || list.length === 0) return;
+        setPartners(list);
+        const defaultSub = list.find((p) => p.role === 'sub_contractor') || list[0];
+        setSelectedPartnerId((prev) => prev || defaultSub.id);
+      })
+      .catch((err) => console.warn('Could not load project team members:', err));
     return () => { active = false; };
   }, [isOpen]);
 
-  const selectedBuildingObj = useMemo(
-    () => (buildingId ? getBuildingById(buildingId) : null),
-    [buildingId]
-  );
+  useEffect(() => () => { if (photo?.url) URL.revokeObjectURL(photo.url); }, [photo]);
 
-  const availableFloors = useMemo(
-    () => (buildingId ? getFloorsForBuilding(buildingId) : []),
-    [buildingId]
-  );
-
+  const building = useMemo(() => (buildingId ? getBuildingById(buildingId) : null), [buildingId]);
+  const floors = useMemo(() => (buildingId ? getFloorsForBuilding(buildingId) : []), [buildingId]);
   const matchingSheets = useMemo(() => {
     if (!buildingId || !floorLevel) return [];
-    return (sheets || []).filter(
-      (s) =>
-        sheetMatchesBuildingAndFloor(s, buildingId, floorLevel) &&
-        Boolean(s.pdf_url || s.file_path || s.image_url)
-    );
+    return sheets.filter((s) => sheetMatchesBuildingAndFloor(s, buildingId, floorLevel) && hasDrawing(s));
   }, [sheets, buildingId, floorLevel]);
+  // The sheet the form was started on stays chosen until building or floor change,
+  // even when it isn't filed under a campus building.
+  const chosenSheet = sheets.find((s) => s.id === selectedSheetId && hasDrawing(s));
+  const sheet = (chosenSheet && (!buildingId || !floorLevel || sheetMatchesBuildingAndFloor(chosenSheet, buildingId, floorLevel)))
+    ? chosenSheet
+    : matchingSheets[0] || null;
+  const sheetPins = useMemo(() => (sheet ? pins.filter((p) => pinIsOnSheet(p, sheet)) : []), [pins, sheet]);
 
-  const matchedSheet = useMemo(() => {
-    if (matchingSheets.length === 0) return null;
-    return matchingSheets.find((s) => s.id === selectedSheetId) || matchingSheets[0];
-  }, [matchingSheets, selectedSheetId]);
+  const formIsDirty = Boolean(title.trim() || description.trim() || room.trim() || photo || (pinCoords && !start?.location));
+  const close = () => { if (!isSubmitting) onClose(); };
 
-  // Same pan/zoom engine as the full viewer (hooks/usePanZoom.js). The drawing is
-  // laid out at the sheet's own size, so a pin's x/y percentages mean the same
-  // spot here and in the viewer.
-  const pickerSheetW = matchedSheet?.dimensions?.width || 1400;
-  const pickerSheetH = matchedSheet?.dimensions?.height || 900;
-  const {
-    containerRef: pickerViewportRef,
-    view: pickerView,
-    smooth: pickerSmooth,
-    fitZoom: pickerFitZoom,
-    zoomBy: zoomPickerBy,
-    panTo: panPickerTo,
-    fit: fitPicker,
-    clientToContentPct: pickerPointToPct,
-  } = usePanZoom({
-    contentWidth: pickerSheetW,
-    contentHeight: pickerSheetH,
-    fitKey: matchedSheet?.id,
-    insets: PICKER_INSETS,
-    maxFitScale: 4,
-    ignoreWheelSelector: '[data-picker-hud]',
+  useFocusTrap(panelRef, isOpen, {
+    onEscape: () => {
+      if (mapExpanded) setMapExpanded(false);
+      else close();
+    },
   });
-  const pickerZoomPct = Math.round((pickerView.zoom / (pickerFitZoom || 1)) * 100);
-
-  const matchedPdfUrl = useMemo(() => {
-    if (!matchedSheet) return null;
-    if (matchedSheet.pdf_url) return matchedSheet.pdf_url;
-    if (matchedSheet.file_path && !matchedSheet.image_url) return `/api/sheets/${matchedSheet.id}/pdf`;
-    if (typeof matchedSheet.image_url === 'string' && matchedSheet.image_url.endsWith('.pdf')) {
-      return matchedSheet.image_url;
-    }
-    return null;
-  }, [matchedSheet]);
-
-  const hasImageUrl = Boolean(
-    matchedSheet?.image_url &&
-    !(typeof matchedSheet.image_url === 'string' && matchedSheet.image_url.endsWith('.pdf'))
-  );
-
-  useEffect(() => {
-    setImgFailed(false);
-    setPdfFailed(false);
-    if (!isOpen || !matchedSheet || hasImageUrl || !matchedPdfUrl) {
-      setPdfLoading(false);
-      return;
-    }
-    let active = true;
-    const canvas = pickerCanvasRef.current;
-    if (!canvas) return;
-    setPdfLoading(true);
-
-    renderPdfToCanvas(matchedPdfUrl, matchedSheet.page_index || 0, canvas, 1.5)
-      .then((res) => {
-        if (!active) return;
-        setPdfLoading(false);
-        if (res?.cancelled) return;
-        if (!res?.success) {
-          setPdfFailed(true);
-          canvas.width = 1200;
-          canvas.height = 800;
-          drawCadArchitecturalPlan(canvas, matchedSheet, { name: selectedBuildingObj?.name || matchedSheet.building_name });
-        }
-      })
-      .catch(() => {
-        if (!active) return;
-        setPdfLoading(false);
-        setPdfFailed(true);
-        canvas.width = 1200;
-        canvas.height = 800;
-        drawCadArchitecturalPlan(canvas, matchedSheet, { name: selectedBuildingObj?.name || matchedSheet.building_name });
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [isOpen, matchedSheet, hasImageUrl, matchedPdfUrl, selectedBuildingObj]);
-
-  const panelRef = useRef(null);
-  useFocusTrap(panelRef, isOpen, { onEscape: () => { if (!isSubmitting) onClose(); } });
 
   if (!isOpen) return null;
 
+  // What still stops the save, in plain words
+  const locationProblem = sheet
+    ? (pinCoords ? null : 'Place the pin on the drawing.')
+    : (!buildingId || !floorLevel ? 'Choose a building and floor.' : 'This floor has no drawing yet. Upload one to place the pin.');
+  const titleProblem = title.trim() ? null : 'Add a title.';
+  const stillNeeded = [
+    titleProblem && 'a title',
+    locationProblem && (sheet ? 'the pin on the drawing' : buildingId && floorLevel ? 'a drawing for this floor' : 'a building and floor'),
+  ].filter(Boolean);
+
   const currentPartner = partners.find((p) => p.id === selectedPartnerId) || null;
 
-  const buildDraftPayload = () => ({
-    trade,
-    title,
-    description,
-    priority,
-    room,
-    deadline,
-    selectedPartnerId,
-    buildingId,
-    floorLevel,
-    selectedSheetId: matchedSheet?.id || selectedSheetId || '',
-    pinCoords,
+  const buildDraft = () => ({
+    trade, title, description, priority, room, deadline, selectedPartnerId,
+    buildingId, floorLevel, selectedSheetId: sheet?.id || selectedSheetId || '', pinCoords,
   });
 
-  const handleBuildingChange = (nextBuildingId) => {
-    setBuildingId(nextBuildingId);
-    const floors = nextBuildingId ? getFloorsForBuilding(nextBuildingId) : [];
-    setFloorLevel((prev) => (floors.includes(prev) ? prev : floors[0] || ''));
-    setSelectedSheetId('');
-    setPinCoords(null);
+  const resetLocation = () => { setSelectedSheetId(''); setPinCoords(null); };
+  const handleBuildingChange = (next) => {
+    setBuildingId(next);
+    const nextFloors = next ? getFloorsForBuilding(next) : [];
+    setFloorLevel((prev) => (nextFloors.includes(prev) ? prev : nextFloors[0] || ''));
+    resetLocation();
   };
 
-  const handleTriggerBlueprintUpload = () => {
-    if (!onRequestBlueprintUpload) return;
-    onRequestBlueprintUpload({
-      buildingId,
-      buildingName: selectedBuildingObj?.name || '',
-      floorLevel,
-      draft: buildDraftPayload(),
+  const focusProblem = (problemStep) => {
+    setStep(problemStep);
+    requestAnimationFrame(() => {
+      if (problemStep === 'details') titleRef.current?.focus();
+      else panelRef.current?.querySelector('.sheet-picker__viewport, #new-punch-building')?.focus();
     });
   };
 
-  const handlePickOnFullViewer = () => {
-    if (!onPickCoordsOnFullViewer || !matchedSheet) return;
-    onPickCoordsOnFullViewer({
-      sheet: matchedSheet,
-      draft: buildDraftPayload(),
-    });
+  const goToDetails = () => {
+    if (locationProblem) { setShowErrors(true); focusProblem('location'); return; }
+    setStep('details');
   };
 
-  const handlePickerPointerDown = (e) => {
-    if (e.target.closest('[data-picker-hud]')) return;
-    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
-    if (e.currentTarget.setPointerCapture && e.pointerId !== undefined) {
-      try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
-    }
-    pickerOriginRef.current = {
-      x: e.clientX,
-      y: e.clientY,
-      startPanX: pickerView.x,
-      startPanY: pickerView.y,
-      moved: false,
-    };
-    setPickerDragging(true);
-  };
-
-  const handlePickerPointerMove = (e) => {
-    const origin = pickerOriginRef.current;
-    if (!origin || !pickerDragging) return;
-    const dx = e.clientX - origin.x;
-    const dy = e.clientY - origin.y;
-    if (!origin.moved && Math.hypot(dx, dy) > 5) {
-      origin.moved = true;
-    }
-    if (origin.moved) {
-      panPickerTo(origin.startPanX + dx, origin.startPanY + dy);
-    }
-  };
-
-  const handlePickerPointerUp = (e) => {
-    const origin = pickerOriginRef.current;
-    pickerOriginRef.current = null;
-    if (e.currentTarget?.releasePointerCapture && e.pointerId !== undefined) {
-      try {
-        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
-          e.currentTarget.releasePointerCapture(e.pointerId);
-        }
-      } catch (_) {}
-    }
-    setPickerDragging(false);
-
-    if (origin && !origin.moved && e.type === 'pointerup') {
-      // Percent of the drawing itself; a click on the margin around it places nothing
-      const spot = pickerPointToPct(e.clientX, e.clientY);
-      if (!spot) return;
-      setPinCoords({ ...spot, gridLocation: computeGridLocation(spot.x_pct, spot.y_pct) });
-    }
+  const handlePhoto = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (photo?.url) URL.revokeObjectURL(photo.url);
+    setPhoto({ file, url: URL.createObjectURL(file) });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!title.trim() || !matchedSheet || !pinCoords || isSubmitting) return;
+    if (isSubmitting) return;
+    if (locationProblem || titleProblem) {
+      setShowErrors(true);
+      focusProblem(locationProblem ? 'location' : 'details');
+      return;
+    }
     setSubmitError('');
     setIsSubmitting(true);
 
     const tr = TRADES[trade] || TRADES.AC;
-    const resolvedRoom = room.trim() || floorLevel || matchedSheet.floor_level || 'Site';
+    const resolvedRoom = room.trim() || floorLevel || sheet.floor_level || 'Site';
     const personName = currentPartner?.name || '';
-    const assigneeCompany = currentPartner?.company || '';
-    const assigneeDisplay = personName || assigneeCompany || 'Unassigned';
+    const company = currentPartner?.company || '';
+    const isGc = currentPartner?.role === 'general_contractor';
 
     const newPunch = {
       id: `PL-${Math.floor(1000 + Math.random() * 9000)}`,
-      sheetId: matchedSheet.id,
-      sheetNumber: matchedSheet.number || matchedSheet.sheet_number || 'A-101',
+      sheetId: sheet.id,
+      sheetNumber: sheet.number || sheet.sheet_number || 'A-101',
       buildingId,
-      buildingName: selectedBuildingObj?.name || matchedSheet.building_name || '',
-      floorLevel: floorLevel || matchedSheet.floor_level || '',
+      buildingName: building?.name || sheet.building_name || '',
+      floorLevel: floorLevel || sheet.floor_level || '',
       title: title.trim(),
       description: description.trim(),
       trade,
@@ -335,620 +223,343 @@ export default function NewPunchModal({
       gridLocation: pinCoords.gridLocation || computeGridLocation(pinCoords.x_pct, pinCoords.y_pct),
       room: resolvedRoom,
       room_location: resolvedRoom,
-      assignee: assigneeDisplay,
+      assignee: personName || company || 'Unassigned',
       assigned_to_user_id: currentPartner?.userId || null,
       assigned_to_name: personName || null,
-      assigned_subcontractor_id: currentPartner?.role === 'general_contractor' ? null : (currentPartner?.companyId || null),
-      assigned_contractor_id: currentPartner?.role === 'general_contractor' ? (currentPartner?.companyId || null) : null,
-      assigned_subcontractor_name: currentPartner?.role === 'general_contractor' ? null : (assigneeCompany || null),
-      assigned_contractor_name: currentPartner?.role === 'general_contractor' ? (assigneeCompany || null) : null,
-      assigned_to_company: assigneeCompany,
+      assigned_subcontractor_id: isGc ? null : (currentPartner?.companyId || null),
+      assigned_contractor_id: isGc ? (currentPartner?.companyId || null) : null,
+      assigned_subcontractor_name: isGc ? null : (company || null),
+      assigned_contractor_name: isGc ? (company || null) : null,
+      assigned_to_company: company,
       assigneeRole: 'Trade Subcontractor',
-      company: assigneeCompany,
+      company,
       dueDate: deadline || null,
       due_date: deadline || null,
       createdAt: new Date().toISOString(),
       photos: [],
       comments: [],
-      history: [
-        { action: 'Pin dropped on sheet', by: 'Field Inspector', time: 'Just now' }
-      ]
+      photoFile: photo?.file || null,
     };
 
     try {
       await onSubmit(newPunch);
       onClose();
-      setTitle('');
-      setDescription('');
-      setRoom('');
-      setPinCoords(null);
-      setDeadline(defaultDeadline());
     } catch (err) {
-      setSubmitError(err?.message || 'Couldn’t save the punch item. Check your connection and try again; nothing you entered was lost.');
-    } finally {
+      console.warn('Could not create the punch item:', err);
+      setSubmitError('Couldn’t create the punch item. Check your connection and try again; everything you entered is still here.');
       setIsSubmitting(false);
     }
   };
 
-  const sheetContextLabel = [
-    selectedBuildingObj?.name || matchedSheet?.building_name || activeSheet?.building_name,
-    floorLevel || matchedSheet?.floor_level || activeSheet?.floor_level,
-  ].filter(Boolean).join(' · ') || 'Select Building & Floor';
+  const contextLabel = [building?.name || sheet?.building_name, floorLevel || sheet?.floor_level, sheet?.sheet_number || sheet?.number]
+    .filter(Boolean).join(' · ');
+  const tradeKeys = Object.keys(TRADES);
+  const onTradeKey = (e, index) => {
+    const delta = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!delta) return;
+    e.preventDefault();
+    const next = tradeKeys[(index + delta + tradeKeys.length) % tradeKeys.length];
+    setTrade(next);
+    e.currentTarget.parentElement.querySelector(`[data-trade="${next}"]`)?.focus();
+  };
+  const onPriorityKey = (e, index) => {
+    const delta = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!delta) return;
+    e.preventDefault();
+    const next = PRIORITIES[(index + delta + PRIORITIES.length) % PRIORITIES.length].value;
+    setPriority(next);
+    e.currentTarget.parentElement.querySelector(`[data-priority="${next}"]`)?.focus();
+  };
+
+  const pinReadout = pinCoords
+    ? `Grid ${pinCoords.gridLocation} (${pinCoords.x_pct}%, ${pinCoords.y_pct}%)`
+    : null;
 
   return (
     <div
-      className="modal-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-label="New punch item"
-      onClick={onClose}
+      className="np-overlay"
+      onMouseDown={(e) => { if (e.target === e.currentTarget && !formIsDirty) close(); }}
     >
-      <div className="modal-card" ref={panelRef} onClick={(e) => e.stopPropagation()} style={{ maxWidth: 620, maxHeight: '90dvh', overflowY: 'auto', padding: 24 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ width: 34, height: 34, borderRadius: 8, backgroundColor: 'var(--amber-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--amber)' }}>
-              <MapPin size={18} aria-hidden="true" />
-            </div>
-            <div>
-              <h3 style={{ fontSize: 18, fontWeight: 700, color: 'var(--ink)' }}>New punch item</h3>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                {sheetContextLabel} • {pinCoords ? `Grid ${pinCoords.gridLocation} (X ${pinCoords.x_pct}% · Y ${pinCoords.y_pct}%)` : 'Click blueprint to place pin'}
-              </div>
-            </div>
+      <div
+        ref={panelRef}
+        className={`np-dialog${mapExpanded ? ' is-map-expanded' : ''}`}
+        data-step={step}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={headingId}
+      >
+        <header className="np-header">
+          <span className="np-header__icon" aria-hidden="true"><MapPinPlus size={20} /></span>
+          <div className="np-header__text">
+            <h2 id={headingId} className="np-header__title">New punch item</h2>
+            <p className="np-header__context">{contextLabel || 'Choose where it is, then describe it'}</p>
           </div>
-          <button type="button" onClick={onClose} className="btn-icon" aria-label="Close new punch modal" style={{ width: 38, height: 38 }}>
-            <X size={18} aria-hidden="true" />
-          </button>
-        </div>
+          <IconButton label="Close" onClick={close} disabled={isSubmitting}><X size={18} aria-hidden="true" /></IconButton>
+        </header>
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* Trade Dropdown */}
-          <div>
-            <label htmlFor="new-punch-trade" style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
-              Trade
-            </label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span
-                className="trade-stamp-badge md"
-                style={{ backgroundColor: (TRADES[trade] || TRADES.AC).color, flexShrink: 0 }}
-                aria-hidden="true"
-              >
-                {trade}
-              </span>
-              <select
-                id="new-punch-trade"
-                value={trade}
-                onChange={(e) => setTrade(e.target.value)}
-                className="select-field"
-                style={{ flex: 1 }}
-              >
-                {Object.keys(TRADES).map((k) => {
-                  const tr = TRADES[k];
-                  return (
-                    <option key={k} value={k}>
-                      {k} — {tr.name}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-          </div>
+        <nav className="np-steps" aria-label="Steps">
+          {[['location', 'Location'], ['details', 'Details']].map(([key, label], i) => (
+            <button
+              key={key}
+              type="button"
+              className="np-steps__step"
+              aria-current={step === key ? 'step' : undefined}
+              onClick={() => (key === 'details' ? goToDetails() : setStep('location'))}
+            >
+              <span className="np-steps__num" aria-hidden="true">{i + 1}</span>
+              {label}
+              {key === 'location' && pinCoords && <span className="sr-only"> (done)</span>}
+            </button>
+          ))}
+        </nav>
 
-          {/* Title */}
-          <div>
-            <label htmlFor="new-punch-title" style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
-              Title
-              <span className="required-asterisk" aria-hidden="true">*</span>
-            </label>
-            <input
-              id="new-punch-title"
-              type="text"
-              required
-              placeholder="e.g. Loose fire door arm or missing drywall backing"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="input-field"
-            />
-          </div>
-
-          {/* Priority & Deadline */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <div>
-              <label htmlFor="new-punch-priority" style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
-                Priority
-              </label>
-              <select
-                id="new-punch-priority"
-                value={priority}
-                onChange={(e) => setPriority(e.target.value)}
-                className="select-field"
-              >
-                <option value="Critical">Critical (Safety/Code)</option>
-                <option value="High">High</option>
-                <option value="Medium">Medium</option>
-                <option value="Low">Low</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="new-punch-deadline" style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
-                Deadline
-              </label>
-              <input
-                id="new-punch-deadline"
-                type="date"
-                value={deadline}
-                onChange={(e) => setDeadline(e.target.value)}
-                className="input-field"
-              />
-            </div>
-          </div>
-
-          {/* Building & Floor Selection */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 12 }}>
-            <div>
-              <label htmlFor="new-punch-building" style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
-                Building
-                <span className="required-asterisk" aria-hidden="true">*</span>
-              </label>
-              <select
-                id="new-punch-building"
-                required
-                value={buildingId}
-                onChange={(e) => handleBuildingChange(e.target.value)}
-                className="select-field"
-              >
-                <option value="">Select UMBC Building...</option>
-                {umbcBuildings.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="new-punch-floor" style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
-                Floor / Level
-                <span className="required-asterisk" aria-hidden="true">*</span>
-              </label>
-              <select
-                id="new-punch-floor"
-                required
-                value={floorLevel}
-                disabled={!buildingId}
-                onChange={(e) => {
-                  setFloorLevel(e.target.value);
-                  setSelectedSheetId('');
-                  setPinCoords(null);
-                }}
-                className="select-field"
-              >
-                <option value="">Select Floor...</option>
-                {availableFloors.map((fl) => (
-                  <option key={fl} value={fl}>
-                    {fl}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Blueprint Availability Status / Upload Gate */}
-          {buildingId && floorLevel && (
-            matchedSheet ? (
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8,
-                  padding: '10px 12px',
-                  borderRadius: 8,
-                  backgroundColor: '#ECFDF5',
-                  border: '1px solid #A7F3D0',
-                  color: '#065F46',
-                  fontSize: 12,
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
-                  <CheckCircle2 size={15} aria-hidden="true" style={{ flexShrink: 0 }} />
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    Blueprint ready: {matchedSheet.name || matchedSheet.sheet_number || 'Uploaded Sheet'}
-                  </span>
-                </div>
-                {matchingSheets.length > 1 && (
-                  <select
-                    aria-label="Blueprint sheet"
-                    value={matchedSheet.id}
-                    onChange={(e) => {
-                      setSelectedSheetId(e.target.value);
-                      setPinCoords(null);
-                    }}
-                    className="select-field"
-                    style={{ fontSize: 12, padding: '6px 10px' }}
-                  >
+        <form className="np-form" onSubmit={handleSubmit} noValidate>
+          {/* ── Location ─────────────────────────────────────────── */}
+          <section className="np-pane np-pane--location" aria-label="Location">
+            <div className="np-where">
+              <Field label="Building" required className="np-where__building">
+                <Select id="new-punch-building" value={buildingId} onChange={(e) => handleBuildingChange(e.target.value)}>
+                  <option value="">Choose a building</option>
+                  {umbcBuildings.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </Select>
+              </Field>
+              <Field label="Floor" required>
+                <Select
+                  id="new-punch-floor"
+                  value={floorLevel}
+                  disabled={!buildingId}
+                  onChange={(e) => { setFloorLevel(e.target.value); resetLocation(); }}
+                >
+                  <option value="">Choose a floor</option>
+                  {floors.map((fl) => <option key={fl} value={fl}>{fl}</option>)}
+                </Select>
+              </Field>
+              {matchingSheets.length > 1 && (
+                <Field label="Sheet" className="np-where__sheet">
+                  <Select value={sheet?.id || ''} onChange={(e) => { setSelectedSheetId(e.target.value); setPinCoords(null); }}>
                     {matchingSheets.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.sheet_number || s.number} — {s.name}
-                      </option>
+                      <option key={s.id} value={s.id}>{[s.sheet_number || s.number, s.name].filter(Boolean).join(' ')}</option>
                     ))}
-                  </select>
-                )}
+                  </Select>
+                </Field>
+              )}
+            </div>
 
-                {/* Interactive Blueprint Pin Placement Picker */}
-                <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5 }}>
-                    <span style={{ fontWeight: 700, color: '#064E3B', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                      <Crosshair size={13} aria-hidden="true" />
-                      Pin location <span className="required-asterisk" aria-hidden="true">*</span>
+            {sheet ? (
+              <>
+                <SheetPicker
+                  sheet={sheet}
+                  buildingName={building?.name}
+                  pins={sheetPins}
+                  placed={pinCoords}
+                  trade={trade}
+                  onPlace={(spot) => { setPinCoords(spot); setSubmitError(''); }}
+                  expanded={mapExpanded}
+                  onToggleExpand={() => setMapExpanded((v) => !v)}
+                />
+                <div className="np-pin-status" aria-live="polite">
+                  {pinReadout ? (
+                    <>
+                      <span className="np-pin-status__value">
+                        <strong>Pin placed</strong> {pinReadout}
+                      </span>
+                      <Button variant="link" size="sm" onClick={() => setPinCoords(null)}>Clear</Button>
+                    </>
+                  ) : (
+                    <span className={showErrors ? 'np-error-text' : 'np-pin-status__hint'}>
+                      {showErrors ? 'Place the pin on the drawing.' : 'Click the drawing where the item is. Drag to move around, scroll to zoom.'}
                     </span>
-                    {pinCoords ? (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
-                        Grid {pinCoords.gridLocation} · X {pinCoords.x_pct}% · Y {pinCoords.y_pct}%
-                        <button
-                          type="button"
-                          onClick={() => setPinCoords(null)}
-                          style={{
-                            background: 'none',
-                            border: 'none',
-                            color: '#B45309',
-                            cursor: 'pointer',
-                            fontWeight: 700,
-                            padding: 0,
-                            fontSize: 11,
-                          }}
-                        >
-                          Clear
-                        </button>
-                      </span>
-                    ) : (
-                      <span style={{ color: '#B45309', fontWeight: 600 }}>
-                        Click anywhere on the blueprint to drop pin
-                      </span>
-                    )}
-                  </div>
-
-                  <div
-                    ref={pickerViewportRef}
-                    role="button"
-                    tabIndex={0}
-                    aria-label="Click on blueprint to place punch pin, drag to pan, scroll to zoom"
-                    onPointerDown={handlePickerPointerDown}
-                    onPointerMove={handlePickerPointerMove}
-                    onPointerUp={handlePickerPointerUp}
-                    onPointerCancel={handlePickerPointerUp}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        if (!pinCoords) {
-                          setPinCoords({ x_pct: 50.0, y_pct: 50.0, gridLocation: computeGridLocation(50, 50) });
-                        }
-                      }
-                    }}
-                    style={{
-                      position: 'relative',
-                      width: '100%',
-                      height: 250,
-                      overflow: 'hidden',
-                      borderRadius: 6,
-                      border: pinCoords ? '2px solid #059669' : '2px dashed #D97706',
-                      backgroundColor: 'var(--bg-canvas, #EDE8DE)',
-                      cursor: pickerDragging && pickerOriginRef.current?.moved ? 'grabbing' : 'crosshair',
-                      touchAction: 'none',
-                      userSelect: 'none',
-                    }}
-                  >
-                    {/* Compact Zoom & Reset HUD */}
-                    <div
-                      data-picker-hud="true"
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={(e) => e.stopPropagation()}
-                      style={{
-                        position: 'absolute',
-                        top: 8,
-                        right: 8,
-                        zIndex: 5,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 2,
-                        padding: '3px 6px',
-                        borderRadius: 999,
-                        backgroundColor: 'rgba(24, 24, 27, 0.85)',
-                        color: '#FFFFFF',
-                        fontSize: 10.5,
-                        fontWeight: 700,
-                        boxShadow: '0 4px 12px rgba(0,0,0,0.2)',
-                      }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => zoomPickerBy(0.8)}
-                        title="Zoom out"
-                        aria-label="Zoom out blueprint preview"
-                        style={{ background: 'none', border: 'none', color: '#FFFFFF', cursor: 'pointer', padding: 3, display: 'flex' }}
-                      >
-                        <ZoomOut size={12} aria-hidden="true" />
-                      </button>
-                      <span style={{ minWidth: 34, textAlign: 'center', fontFamily: 'var(--font-mono)' }}>
-                        {pickerZoomPct}%
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => zoomPickerBy(1.25)}
-                        title="Zoom in"
-                        aria-label="Zoom in blueprint preview"
-                        style={{ background: 'none', border: 'none', color: '#FFFFFF', cursor: 'pointer', padding: 3, display: 'flex' }}
-                      >
-                        <ZoomIn size={12} aria-hidden="true" />
-                      </button>
-                      {Math.abs(pickerZoomPct - 100) > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => fitPicker({ animate: true })}
-                          title="Reset zoom"
-                          aria-label="Reset blueprint preview zoom"
-                          style={{ background: 'none', border: 'none', color: '#F59E0B', cursor: 'pointer', padding: 3, display: 'flex' }}
-                        >
-                          <RotateCcw size={11} aria-hidden="true" />
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Transformed Blueprint Surface + Locked Pin Marker */}
-                    <div
-                      style={{
-                        position: 'absolute',
-                        left: 0,
-                        top: 0,
-                        width: pickerSheetW,
-                        height: pickerSheetH,
-                        backgroundColor: '#FFFFFF',
-                        boxShadow: '0 1px 4px rgba(24, 24, 27, 0.16)',
-                        transform: `translate(${pickerView.x}px, ${pickerView.y}px) scale(${pickerView.zoom})`,
-                        transformOrigin: '0 0',
-                        transition: pickerSmooth && !pickerDragging ? 'transform 160ms ease-out' : 'none',
-                      }}
-                    >
-                      {hasImageUrl && !imgFailed ? (
-                        <img
-                          src={matchedSheet.image_url}
-                          alt={matchedSheet.name || 'Assigned blueprint'}
-                          onError={() => setImgFailed(true)}
-                          draggable={false}
-                          style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block', pointerEvents: 'none' }}
-                        />
-                      ) : (
-                        <canvas
-                          ref={pickerCanvasRef}
-                          style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block', pointerEvents: 'none' }}
-                        />
-                      )}
-
-                      {pinCoords && (
-                        <div
-                          aria-hidden="true"
-                          style={{
-                            position: 'absolute',
-                            left: `${pinCoords.x_pct}%`,
-                            top: `${pinCoords.y_pct}%`,
-                            // Constant on-screen size whatever the zoom
-                            transform: `translate(-50%, -100%) scale(${1 / pickerView.zoom})`,
-                            transformOrigin: '50% 100%',
-                            pointerEvents: 'none',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                          }}
-                        >
-                          <div
-                            style={{
-                              minWidth: 26,
-                              height: 26,
-                              padding: '0 6px',
-                              borderRadius: '999px',
-                              backgroundColor: (TRADES[trade] || TRADES.AC).color,
-                              color: '#FFFFFF',
-                              fontSize: 10,
-                              fontWeight: 800,
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              border: '2px solid #FFFFFF',
-                              boxShadow: '0 2px 8px rgba(0,0,0,0.35)',
-                            }}
-                          >
-                            {trade}
-                          </div>
-                          <div
-                            style={{
-                              width: 0,
-                              height: 0,
-                              borderLeft: '5px solid transparent',
-                              borderRight: '5px solid transparent',
-                              borderTop: `7px solid ${(TRADES[trade] || TRADES.AC).color}`,
-                              marginTop: -1,
-                            }}
-                          />
-                        </div>
-                      )}
-                    </div>
-
-                    {pdfLoading && (
-                      <div
-                        style={{
-                          position: 'absolute',
-                          inset: 0,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          backgroundColor: 'rgba(255,255,255,0.8)',
-                          fontSize: 12,
-                          fontWeight: 600,
-                          color: '#374151',
-                        }}
-                      >
-                        Rendering blueprint PDF...
-                      </div>
-                    )}
-                  </div>
-
-                  {onPickCoordsOnFullViewer && (
-                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                      <button
-                        type="button"
-                        onClick={handlePickOnFullViewer}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          color: '#065F46',
-                          cursor: 'pointer',
-                          fontSize: 11.5,
-                          fontWeight: 600,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
-                          padding: 0,
-                          textDecoration: 'underline',
-                        }}
-                      >
-                        <Maximize2 size={12} aria-hidden="true" />
-                        Pick the spot in the full-screen viewer
-                      </button>
-                    </div>
+                  )}
+                  {mapExpanded && (
+                    <Button variant="dark" size="sm" className="np-pin-status__done" onClick={() => setMapExpanded(false)}>
+                      Done
+                    </Button>
                   )}
                 </div>
-              </div>
+              </>
             ) : (
-              <div
-                role="alert"
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10,
-                  padding: '12px 14px',
-                  borderRadius: 8,
-                  backgroundColor: '#FEF3C7',
-                  border: '1px solid #F59E0B',
-                  color: '#92400E',
-                  fontSize: 12.5,
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                  <AlertTriangle size={16} aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }} />
-                  <div>
-                    <strong>Blueprint required:</strong> No blueprint PDF or image is uploaded for{' '}
-                    <strong>{selectedBuildingObj?.name} — {floorLevel}</strong>. Upload a blueprint first to create this punch item.
-                  </div>
-                </div>
-                {onRequestBlueprintUpload && (
-                  <div>
-                    <button
-                      type="button"
-                      onClick={handleTriggerBlueprintUpload}
-                      className="btn btn-primary"
-                      style={{ fontSize: 12, padding: '6px 12px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                    >
-                      <Upload size={14} aria-hidden="true" />
-                      Upload a drawing for {selectedBuildingObj?.name} · {floorLevel}
-                    </button>
-                  </div>
+              <div className="np-no-sheet">
+                {buildingId && floorLevel ? (
+                  <>
+                    <p className="np-no-sheet__title">No drawing for {building?.name}, {floorLevel} yet</p>
+                    <p className="np-no-sheet__body">Punch items are placed on a drawing. Upload this floor’s plan and you’ll come straight back here.</p>
+                    {onRequestBlueprintUpload && (
+                      <Button
+                        variant="primary"
+                        icon={<Upload size={16} aria-hidden="true" />}
+                        onClick={() => onRequestBlueprintUpload({ buildingId, buildingName: building?.name || '', floorLevel, draft: buildDraft() })}
+                      >
+                        Upload a drawing
+                      </Button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <p className="np-no-sheet__title">Choose a building and floor</p>
+                    <p className="np-no-sheet__body">Its drawing opens here so you can place the pin.</p>
+                    {showErrors && <p className="np-error-text">Choose a building and floor.</p>}
+                  </>
                 )}
               </div>
-            )
-          )}
+            )}
+          </section>
 
-          {/* Room / Location */}
-          <div>
-            <label htmlFor="new-punch-room" style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
-              Room or location
-            </label>
-            <input
-              id="new-punch-room"
-              type="text"
-              placeholder="e.g. Room 204, Men's Restroom, Sink Station 2"
-              value={room}
-              onChange={(e) => setRoom(e.target.value)}
-              className="input-field"
-            />
-          </div>
+          {/* ── Details ──────────────────────────────────────────── */}
+          <section className="np-pane np-pane--details" aria-label="Details">
+            {pinReadout && (
+              <div className="np-placed">
+                <span>
+                  <strong>Pin placed</strong> {pinReadout}{sheet ? ` on ${sheet.sheet_number || sheet.number || sheet.name}` : ''}
+                </span>
+                <Button variant="link" size="sm" onClick={() => setStep('location')}>Move pin</Button>
+              </div>
+            )}
 
-          {/* Subcontractor Foreman Assignee */}
-          <div>
-            <label htmlFor="new-punch-assignee" style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
-              Assign to
-            </label>
-            <select
-              id="new-punch-assignee"
-              value={selectedPartnerId}
-              onChange={(e) => setSelectedPartnerId(e.target.value)}
-              className="select-field"
-            >
-              <option value="">Unassigned (assign later)</option>
-              {partners.map((tp) => {
-                const label = tp.name
-                  ? `${tp.name}${tp.company && tp.company !== tp.name ? ` — ${tp.company}` : ''}`
-                  : tp.company;
-                return (
-                  <option key={tp.id} value={tp.id}>
-                    {label} [{tp.trade}]
-                  </option>
-                );
-              })}
-            </select>
-          </div>
+            <Field label="Title" required error={showErrors ? titleProblem : null}>
+              <Input
+                ref={titleRef}
+                id="new-punch-title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. Fire door closer arm loose"
+                autoComplete="off"
+              />
+            </Field>
 
-          {/* Description */}
-          <div>
-            <label htmlFor="new-punch-description" style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>
-              Description
-            </label>
-            <textarea
-              id="new-punch-description"
-              placeholder="Describe observation, required remedial work, and specs..."
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="textarea-field"
-              rows={3}
-            />
-          </div>
+            <fieldset className="np-group">
+              <legend className="np-group__legend">Trade</legend>
+              <div className="np-trades" role="radiogroup" aria-label="Trade">
+                {tradeKeys.map((k, i) => {
+                  const t = TRADES[k];
+                  const checked = trade === k;
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      role="radio"
+                      aria-checked={checked}
+                      tabIndex={checked ? 0 : -1}
+                      data-trade={k}
+                      className="np-trade"
+                      title={t.name}
+                      style={{ '--trade': t.color }}
+                      onClick={() => setTrade(k)}
+                      onKeyDown={(e) => onTradeKey(e, i)}
+                    >
+                      <span className="np-trade__code" aria-hidden="true">{k}</span>
+                      <span className="np-trade__name">{shortTradeName(k, t.name)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
 
-          {submitError && (
-            <div
-              role="alert"
-              style={{
-                padding: '10px 12px',
-                borderRadius: 8,
-                backgroundColor: '#FEF2F2',
-                border: '1px solid #FCA5A5',
-                color: '#991B1B',
-                fontSize: 12.5,
-                fontWeight: 600,
-              }}
-            >
-              {submitError}
+            <fieldset className="np-group">
+              <legend className="np-group__legend">Priority</legend>
+              <div className="np-priority" role="radiogroup" aria-label="Priority">
+                {PRIORITIES.map((p, i) => {
+                  const checked = priority === p.value;
+                  return (
+                    <button
+                      key={p.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={checked}
+                      tabIndex={checked ? 0 : -1}
+                      data-priority={p.value}
+                      className={`np-priority__option np-priority__option--${p.value.toLowerCase()}`}
+                      title={p.hint}
+                      onClick={() => setPriority(p.value)}
+                      onKeyDown={(e) => onPriorityKey(e, i)}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {priority === 'Critical' && <p className="np-group__hint">Use for safety or code issues.</p>}
+            </fieldset>
+
+            <Field label="Room or area">
+              <Input id="new-punch-room" value={room} onChange={(e) => setRoom(e.target.value)} placeholder="e.g. Room 204" />
+            </Field>
+
+            <div className="np-row">
+              <Field label="Assign to">
+                <Select id="new-punch-assignee" value={selectedPartnerId} onChange={(e) => setSelectedPartnerId(e.target.value)}>
+                  <option value="">Unassigned</option>
+                  {partners.map((tp) => {
+                    const who = tp.name ? `${tp.name}${tp.company && tp.company !== tp.name ? `, ${tp.company}` : ''}` : tp.company;
+                    return <option key={tp.id} value={tp.id}>{who}{tp.trade ? ` (${tp.trade})` : ''}</option>;
+                  })}
+                </Select>
+              </Field>
+              <Field label="Due">
+                <Input id="new-punch-deadline" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+              </Field>
             </div>
-          )}
 
-          {/* Footer Actions */}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8 }}>
-            <button type="button" onClick={onClose} className="btn btn-ghost" disabled={isSubmitting}>
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={!matchedSheet || !title.trim() || !pinCoords || isSubmitting}
-              title={
-                !matchedSheet
-                  ? 'Select a building & floor with an uploaded blueprint first'
-                  : !pinCoords
-                  ? 'Click on the blueprint to place the punch pin'
-                  : undefined
-              }
-            >
-              {isSubmitting ? 'Saving to Database...' : 'Drop Pin & Assign'}
-            </button>
-          </div>
+            <Field label="Description">
+              <Textarea
+                id="new-punch-description"
+                rows={3}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="What’s wrong and what needs doing"
+              />
+            </Field>
+
+            <div className="np-photo">
+              <span className="np-group__legend">Photo</span>
+              {photo ? (
+                <div className="np-photo__preview">
+                  <img src={photo.url} alt="Photo to attach" />
+                  <span className="np-photo__name">{photo.file.name}</span>
+                  <IconButton label="Remove photo" onClick={() => setPhoto(null)}><Trash2 size={16} aria-hidden="true" /></IconButton>
+                </div>
+              ) : (
+                <label className="np-photo__add">
+                  <Camera size={18} aria-hidden="true" />
+                  <span>Add photo</span>
+                  <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={handlePhoto} />
+                </label>
+              )}
+            </div>
+          </section>
+
+          <footer className="np-footer">
+            {submitError ? (
+              <Notice tone="danger" className="np-footer__message" role="alert">{submitError}</Notice>
+            ) : stillNeeded.length > 0 && showErrors ? (
+              <p className="np-footer__message np-error-text" role="status">Still needed: {joinWords(stillNeeded)}.</p>
+            ) : stillNeeded.length > 0 ? (
+              <p className="np-footer__message np-footer__muted">Still needed: {joinWords(stillNeeded)}.</p>
+            ) : (
+              <p className="np-footer__message np-footer__muted">Ready to create.</p>
+            )}
+
+            <div className="np-footer__actions">
+              {/* Small screens: step buttons */}
+              {step === 'location' ? (
+                <>
+                  <Button variant="ghost" className="np-only-steps" onClick={close} disabled={isSubmitting}>Cancel</Button>
+                  <Button variant="primary" className="np-only-steps" onClick={goToDetails}>Next: details</Button>
+                </>
+              ) : (
+                <Button variant="ghost" className="np-only-steps" onClick={() => setStep('location')} disabled={isSubmitting}>Back</Button>
+              )}
+              <Button variant="ghost" className="np-only-wide" onClick={close} disabled={isSubmitting}>Cancel</Button>
+              <Button
+                type="submit"
+                variant="primary"
+                className={step === 'location' ? 'np-only-wide' : undefined}
+                disabled={isSubmitting}
+                icon={isSubmitting ? <Spinner size={14} label="Creating" /> : null}
+              >
+                {isSubmitting ? 'Creating…' : 'Create punch item'}
+              </Button>
+            </div>
+          </footer>
         </form>
       </div>
     </div>
