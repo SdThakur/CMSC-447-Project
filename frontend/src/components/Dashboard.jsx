@@ -15,6 +15,7 @@ import {
   FileText,
   FileSpreadsheet,
   Loader2,
+  MapPinPlus,
 } from 'lucide-react';
 import { TRADES } from '../data/mockData';
 import { api } from '../services/api';
@@ -149,6 +150,7 @@ export default function Dashboard({
   punchItems = [],
   auditLogs = [],
   onOpenBlueprint,
+  onNewPunch,
   onUploadBlueprint,
   onExportProject,
   onSelectPunch,
@@ -437,8 +439,13 @@ export default function Dashboard({
             </Button>
           )}
           {onOpenBlueprint && (
-            <Button variant="primary" icon={<Layers size={16} aria-hidden="true" />} onClick={onOpenBlueprint}>
+            <Button variant={onNewPunch ? 'secondary' : 'primary'} icon={<Layers size={16} aria-hidden="true" />} onClick={onOpenBlueprint}>
               Open blueprint
+            </Button>
+          )}
+          {onNewPunch && (
+            <Button variant="primary" className="dashboard-new-punch" icon={<MapPinPlus size={16} aria-hidden="true" />} onClick={onNewPunch}>
+              New punch
             </Button>
           )}
         </div>

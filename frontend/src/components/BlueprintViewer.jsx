@@ -25,12 +25,12 @@ import {
   Camera,
   Loader2
 } from 'lucide-react';
-import { TRADES } from '../data/mockData';
 import PinLayer from './viewer/PinLayer';
 import { Button, IconButton } from '../ui';
 import './viewer/ViewerChrome.css';
 import { hasCapability } from '../data/rbac';
 import { renderPdfToCanvas } from '../services/pdfRenderer';
+import { resolveTradeInfo } from '../utils/tradeInfo';
 import { computeGridLocation } from '../utils/blueprintCoords';
 import { resolvePinAssignee, fetchAssignablePartners, normalizePinComment, normalizePinHistoryEntry } from '../utils/pinNormalize';
 import { api } from '../services/api';
@@ -39,29 +39,6 @@ import usePanZoom from '../hooks/usePanZoom';
 
 // Room kept clear for the floating HUD when fitting the sheet
 const VIEWER_INSETS = { top: 72, right: 84, bottom: 56, left: 16 };
-
-const DISCIPLINE_TO_TRADE = {
-  architectural: 'AC',
-  mechanical: 'MP',
-  plumbing: 'MP',
-  electrical: 'EL',
-  fire: 'FP',
-  'fire protection': 'FP',
-  structural: 'ST',
-  glazing: 'GL',
-  drywall: 'DW',
-  flooring: 'FL',
-};
-
-function resolveTradeInfo(pin) {
-  const raw = (pin?.trade || pin?.stamp_initials || '').toString().trim().toUpperCase();
-  if (raw && TRADES[raw]) return TRADES[raw];
-  const disc = (pin?.discipline || '').toString().trim().toLowerCase();
-  const mappedCode = DISCIPLINE_TO_TRADE[disc];
-  if (mappedCode && TRADES[mappedCode]) return TRADES[mappedCode];
-  if (raw) return { code: raw.slice(0, 2), name: raw, color: 'var(--amber)' };
-  return TRADES.AC || { code: 'AC', name: 'Architectural', color: '#4F46E5' };
-}
 
 function formatPinId(pin) {
   if (pin?.item_number != null) return `#${pin.item_number}`;
