@@ -17,7 +17,7 @@ import {
   Loader2,
   MapPinPlus,
 } from 'lucide-react';
-import { TRADES } from '../data/mockData';
+import { TRADES } from '../data/constants';
 import { api } from '../services/api';
 import { resolvePinAssignee } from '../utils/pinNormalize';
 import { relativeTime, exactTime, parseWhen, sentenceCase, isAccountEvent } from '../utils/activityFormat';

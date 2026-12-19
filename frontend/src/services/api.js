@@ -6,10 +6,55 @@ import { buildCompressedPhotoFormData } from '../utils/imageCompressor';
 // -------------------------------------------------------------
 // IndexedDB for Offline-First Field Work (Lazily initialized)
 // -------------------------------------------------------------
+// One database per signed-in user and API server, so one person's cached
+// sheets and pins never show up for another account or another environment.
+const LEGACY_OFFLINE_DB = 'PunchListOfflineDB';
 let _localDbInstance = null;
+let _localDbName = null;
+let _legacyChecked = false;
+
+function offlineUserId() {
+  try {
+    const user = JSON.parse(localStorage.getItem('punchlist_user') || 'null');
+    if (user && user.id && !user.isDemo) return String(user.id);
+  } catch { /* fall through */ }
+  return null;
+}
+
+export function offlineDbName(userId = offlineUserId()) {
+  const origin = (import.meta.env.VITE_API_URL || (typeof window !== 'undefined' ? window.location.origin : '') || 'local')
+    .replace(/^https?:\/\//, '')
+    .replace(/\/$/, '');
+  return `${LEGACY_OFFLINE_DB}:${userId || 'signed-out'}@${origin}`;
+}
+
+// The old shared database held whoever's data was cached last. Move any
+// changes still waiting to sync to the signed-in user, then delete it.
+async function retireLegacyOfflineDb(db, userId) {
+  try {
+    if (!userId || !(await Dexie.exists(LEGACY_OFFLINE_DB))) return;
+    const legacy = new Dexie(LEGACY_OFFLINE_DB);
+    await legacy.open();
+    const queued = legacy.tables.some((t) => t.name === 'syncQueue') ? await legacy.table('syncQueue').toArray() : [];
+    legacy.close();
+    if (queued.length > 0) {
+      await db.syncQueue.bulkAdd(queued.map(({ id: _id, ...item }) => item));
+    }
+    await Dexie.delete(LEGACY_OFFLINE_DB);
+  } catch (err) {
+    console.warn('Could not retire the old offline cache:', err);
+  }
+}
+
 function getLocalDb() {
+  const name = offlineDbName();
+  if (_localDbInstance && _localDbName !== name) {
+    _localDbInstance.close();
+    _localDbInstance = null;
+  }
   if (!_localDbInstance) {
-    _localDbInstance = new Dexie('PunchListOfflineDB');
+    _localDbName = name;
+    _localDbInstance = new Dexie(name);
     _localDbInstance.version(1).stores({
       projects: 'id, name, status',
       sheets: 'id, project_id, sheet_number',
@@ -25,8 +70,28 @@ function getLocalDb() {
       photos: 'id, project_id, pin_id, created_at',
       syncQueue: '++id, entity, type, data, timestamp'
     });
+    if (!_legacyChecked) {
+      _legacyChecked = true;
+      retireLegacyOfflineDb(_localDbInstance, offlineUserId());
+    }
   }
   return _localDbInstance;
+}
+
+// Replace what is cached for a project with what the server just returned, so
+// rows deleted on the server don't linger. Pins made offline that haven't
+// synced yet are kept.
+async function replaceCachedRows(table, projectId, rows) {
+  const db = getLocalDb();
+  await db.transaction('rw', db.table(table), async () => {
+    const t = db.table(table);
+    if (projectId == null) {
+      await t.clear();
+    } else {
+      await t.where('project_id').equals(projectId).filter((row) => !row.is_offline_pending).delete();
+    }
+    await t.bulkPut(rows);
+  });
 }
 
 export const localDb = new Proxy({}, {
@@ -50,6 +115,26 @@ const _photosInflightByProject = new Map();
 let _projectsInflight = null;
 const _sheetsInflightByProject = new Map();
 const _pinsInflightByKey = new Map();
+
+// Reads several screens ask for at once (documents, the audit log, the
+// permission matrix). One request serves every caller for a short while;
+// a change through this client clears the copy straight away.
+const _sharedReads = new Map();
+function sharedRead(key, ttlMs, load) {
+  const hit = _sharedReads.get(key);
+  if (hit && Date.now() - hit.at < ttlMs) return hit.promise;
+  const promise = load().catch((err) => {
+    if (_sharedReads.get(key)?.promise === promise) _sharedReads.delete(key);
+    throw err;
+  });
+  _sharedReads.set(key, { promise, at: Date.now() });
+  return promise;
+}
+export function forgetSharedReads(prefix = '') {
+  for (const key of [..._sharedReads.keys()]) {
+    if (key.startsWith(prefix)) _sharedReads.delete(key);
+  }
+}
 
 function invalidateDirectoryCaches() {
   _teamCache = null;
@@ -270,7 +355,14 @@ export const api = {
   },
 
   async logout() {
+    // Keep changes still waiting to sync; drop the cached project data.
+    try {
+      await Promise.all(['projects', 'sheets', 'pins', 'photos', 'markups'].map((t) => localDb[t].clear()));
+    } catch (err) {
+      console.warn('Could not clear the offline cache:', err);
+    }
     resetSocket();
+    forgetSharedReads();
     invalidateDirectoryCaches();
     invalidateProjectPhotosClientCache();
     removeToken();
@@ -289,7 +381,7 @@ export const api = {
         if (!res.ok) throw new Error('Failed to fetch projects');
         const data = await res.json();
         // Cache in IndexedDB
-        await localDb.projects.bulkPut(data);
+        await replaceCachedRows('projects', null, data);
         return data;
       } catch (err) {
         console.warn('Falling back to local projects cache:', err);
@@ -377,7 +469,7 @@ export const api = {
         const res = await authFetch(`${BASE_URL}/projects/${projectId}/sheets`);
         if (!res.ok) throw new Error('Failed to fetch sheets');
         const data = await res.json();
-        await localDb.sheets.bulkPut(data);
+        await replaceCachedRows('sheets', projectId, data);
         return data;
       } catch (err) {
         console.warn('Falling back to local sheets cache:', err);
@@ -393,6 +485,7 @@ export const api = {
   },
 
   async uploadDrawingSet(projectId, formData) {
+    forgetSharedReads('documents');
     const token = await getToken();
     const res = await fetch(`${BASE_URL}/projects/${projectId}/sheets/upload`, {
       method: 'POST',
@@ -437,6 +530,7 @@ export const api = {
    * Preserves all existing pins and markups.
    */
   async uploadSheetVersion(sheetId, formData) {
+    forgetSharedReads('documents');
     return this.uploadRaw(`${BASE_URL}/sheets/${sheetId}/versions`, formData);
   },
 
@@ -488,7 +582,7 @@ export const api = {
         const hasFilters = Boolean(params.status || params.discipline || params.priority || params.search);
         if (Array.isArray(data) && !hasFilters) {
           try {
-            await localDb.pins.bulkPut(data);
+            await replaceCachedRows('pins', projectId, data);
           } catch (_) {}
         }
         return data;
@@ -785,15 +879,18 @@ export const api = {
       Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')
     );
     const qs = new URLSearchParams(cleanParams).toString();
-    const res = await authFetch(`${BASE_URL}/documents${qs ? '?' + qs : ''}`);
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || err.error || 'Failed to fetch documents');
-    }
-    return await res.json();
+    return sharedRead(`documents?${qs}`, 15000, async () => {
+      const res = await authFetch(`${BASE_URL}/documents${qs ? '?' + qs : ''}`);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || err.error || 'Failed to fetch documents');
+      }
+      return await res.json();
+    });
   },
 
   async uploadDocument(formData) {
+    forgetSharedReads('documents');
     const token = await getToken();
     const res = await fetch(`${BASE_URL}/documents/upload`, {
       method: 'POST',
@@ -808,6 +905,7 @@ export const api = {
   },
 
   async deleteDocument(id) {
+    forgetSharedReads('documents');
     const res = await authFetch(`${BASE_URL}/documents/${id}`, { method: 'DELETE' });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -855,12 +953,15 @@ export const api = {
   // AUDIT LOGS
   async getAuditLogs(params = {}) {
     const qs = new URLSearchParams(params).toString();
-    const res = await authFetch(`${BASE_URL}/audit-logs${qs ? '?' + qs : ''}`);
-    if (!res.ok) throw new Error('Failed to fetch audit logs');
-    return await res.json();
+    return sharedRead(`audit-logs?${qs}`, 10000, async () => {
+      const res = await authFetch(`${BASE_URL}/audit-logs${qs ? '?' + qs : ''}`);
+      if (!res.ok) throw new Error('Failed to fetch audit logs');
+      return await res.json();
+    });
   },
 
   async createAuditLog(payload) {
+    forgetSharedReads('audit-logs');
     const res = await authFetch(`${BASE_URL}/audit-logs`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -871,6 +972,7 @@ export const api = {
   },
 
   async clearAuditLogs(projectId) {
+    forgetSharedReads('audit-logs');
     const qs = projectId ? `?project_id=${projectId}` : '';
     const res = await authFetch(`${BASE_URL}/audit-logs${qs}`, { method: 'DELETE' });
     if (!res.ok) throw new Error('Failed to clear audit logs');
@@ -879,15 +981,18 @@ export const api = {
 
   // RBAC MATRIX
   async getRolePermissions() {
-    const res = await authFetch(`${BASE_URL}/rbac/permissions`);
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || err.error || 'Failed to fetch role permissions');
-    }
-    return await res.json();
+    return sharedRead('rbac', 60000, async () => {
+      const res = await authFetch(`${BASE_URL}/rbac/permissions`);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || err.error || 'Failed to fetch role permissions');
+      }
+      return await res.json();
+    });
   },
 
   async saveRolePermissions(permissions) {
+    forgetSharedReads('rbac');
     const res = await authFetch(`${BASE_URL}/rbac/permissions`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -1088,6 +1193,7 @@ export const api = {
         localDb.sheets.clear(),
         localDb.pins.clear(),
         localDb.markups.clear(),
+        localDb.photos.clear(),
         localDb.projects.clear()
       ]);
     } catch (err) {
@@ -1115,6 +1221,11 @@ export const api = {
         } else {
           await localDb.syncQueue.clear();
         }
+        // The synced pins now exist on the server under their real ids
+        const offlinePinIds = queue
+          .filter((item) => item.entity === 'pin' && item.type === 'create' && item.data?.id)
+          .map((item) => item.data.id);
+        if (offlinePinIds.length > 0) await localDb.pins.bulkDelete(offlinePinIds);
         return { synced: result.syncedCount ?? queue.length };
       }
     } catch (err) {

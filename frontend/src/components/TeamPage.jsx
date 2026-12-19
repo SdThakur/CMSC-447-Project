@@ -20,7 +20,7 @@ import {
   Copy,
   AlertTriangle,
 } from 'lucide-react';
-import { TRADES } from '../data/mockData';
+import { TRADES } from '../data/constants';
 import { CANONICAL_ROLES, ROLE_LABELS, ROLE_TO_CATEGORY, hasCapability } from '../data/rbac';
 import { api } from '../services/api';
 import {

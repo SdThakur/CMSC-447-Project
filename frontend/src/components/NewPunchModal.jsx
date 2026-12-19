@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Camera, MapPinPlus, Trash2, Upload, X } from 'lucide-react';
-import { TRADES, TRADE_PARTNERS } from '../data/mockData';
+import { TRADES, TRADE_PARTNERS } from '../data/constants';
 import {
   umbcBuildings,
   getBuildingById,

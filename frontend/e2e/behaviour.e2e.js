@@ -99,6 +99,32 @@ test.describe('viewer zoom', () => {
     await expect(page.locator('.sheet-pin').first()).toBeInViewport();
   });
 
+  test('coming back to a sheet keeps the zoom you left it at', async ({ page }) => {
+    const zoomIn = page.getByRole('button', { name: 'Zoom in' });
+    await zoomIn.click();
+    await zoomIn.click();
+    await page.waitForTimeout(500); // the view is saved once it settles
+    const left = await zoomPercent(page);
+
+    await page.getByRole('navigation', { name: 'Main' }).first().getByRole('button', { name: /^Dashboard/ }).click();
+    await page.getByRole('button', { name: 'Open blueprint' }).click();
+    await page.locator('.sheet-pin').first().waitFor();
+
+    expect(await zoomPercent(page)).toBe(left);
+  });
+
+  test('Darker lines darkens the drawing and stays on after a reload', async ({ page }) => {
+    const drawing = page.locator('img[src*="fixtures.test/sheet"]');
+    await expect(drawing).toHaveCSS('filter', 'none');
+    await page.getByRole('button', { name: 'Layers' }).click();
+    await page.getByRole('checkbox', { name: 'Darker lines' }).check();
+    await expect(drawing).toHaveCSS('filter', /contrast/);
+
+    await page.reload();
+    await page.locator('.sheet-pin').first().waitFor();
+    await expect(drawing).toHaveCSS('filter', /contrast/);
+  });
+
   test('New punch here opens the form; a click off the drawing does not', async ({ page }) => {
     await page.getByRole('button', { name: 'New punch here' }).click();
     // Just left of the fitted drawing: canvas margin, not the drawing
