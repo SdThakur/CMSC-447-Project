@@ -201,7 +201,7 @@ cd backend; .\venv\Scripts\python.exe -m migrations.runner
 
 - On startup, an empty Postgres database is built from the migrations automatically. An existing one is never changed on startup: the backend logs a warning naming any migrations that are not applied yet.
 - Local SQLite (no `DATABASE_URL`) builds its schema on startup and does not use the runner.
-- To change the schema, add the next numbered file and update the baseline. `DATABASE_PLAN.md` describes how the tables link to each other and the rules every change follows.
+- To change the schema, add the next numbered file and update the baseline.
 
 ## Tests and quality checks
 
@@ -249,7 +249,6 @@ Set the backend variables above in the Vercel project (Settings → Environment 
 - Invitation links carry a single-use token that expires. Tokens are only returned to the admin who creates or resends the invite, never in team lists.
 - Uploaded files are private and served through signed links that expire.
 - Security headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`) are set on every response.
-- `Report.md` has the load test and secret-scan results.
 
 ## Project layout
 
@@ -277,19 +276,11 @@ frontend/src/
   data/rbac.js            Role and capability definitions
   __tests__/              Vitest suites
 frontend/e2e/             Playwright browser checks and saved screenshots
-docs/                     Developer notes: architecture, API, auth, database, testing
 documents/                Course deliverables: SRS, design document, sprint reports
 ```
 
 ## More documentation
 
-- `docs/`: architecture, API, authentication, database, setup and testing notes.
-- `DATABASE_PLAN.md`: how the tables connect, and the phased schema clean-up.
-- `PUNCH_CREATE_PLAN.md`: the plan behind the New punch form, zoom and scrolling fixes.
-- `Report.md`: load test and secret-scan results.
-- `SRS_PunchListPro.md`: software requirements specification.
-- `PRODUCT.md`: product brief.
-- `diagrams.md`: system diagrams.
-- `documents/`: course deliverables (SRS versions, system design document, sprint reports, team working agreement).
+The course deliverables are in `documents/`: the software requirements specification (version 2), the system design document, the UI document, sprint reports 1 and 2, and the team working agreement.
 
 Built by Group 6 for CMSC 447 at the University of Maryland, Baltimore County. The repository has no license file yet.
