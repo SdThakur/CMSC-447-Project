@@ -32,10 +32,11 @@ import { hasCapability } from '../data/rbac';
 import { renderPdfToCanvas } from '../services/pdfRenderer';
 import { resolveTradeInfo } from '../utils/tradeInfo';
 import { computeGridLocation } from '../utils/blueprintCoords';
-import { resolvePinAssignee, fetchAssignablePartners, normalizePinComment, normalizePinHistoryEntry } from '../utils/pinNormalize';
+import { resolvePinAssignee, fetchAssignablePartners, normalizePinComment, normalizePinHistoryEntry, assignmentPayload } from '../utils/pinNormalize';
 import { api } from '../services/api';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import usePanZoom from '../hooks/usePanZoom';
+import { useCoarsePointer } from '../hooks/useCoarsePointer';
 
 // Room kept clear for the floating HUD when fitting the sheet
 const VIEWER_INSETS = { top: 72, right: 84, bottom: 56, left: 16 };
@@ -138,27 +139,7 @@ export default function BlueprintViewer({
     setIsSavingReassign(true);
     try {
       const partner = reassignPartners.find((p) => p.id === reassignPartnerId) || null;
-      const payload = !partner
-        ? {
-            subcontractor_company_id: null,
-            contractor_company_id: null,
-            user_id: null,
-            assigned_to_name: '',
-            assigned_to_company: '',
-          }
-        : partner.role === 'general_contractor'
-          ? {
-              contractor_company_id: partner.companyId,
-              user_id: partner.userId,
-              assigned_to_name: partner.name || '',
-              assigned_to_company: partner.company || '',
-            }
-          : {
-              subcontractor_company_id: partner.companyId,
-              user_id: partner.userId,
-              assigned_to_name: partner.name || '',
-              assigned_to_company: partner.company || '',
-            };
+      const payload = assignmentPayload(partner);
 
       if (onAssignPunch) {
         await onAssignPunch(selectedPin.id, payload);
@@ -286,6 +267,9 @@ export default function BlueprintViewer({
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [photoUploadError, setPhotoUploadError] = useState('');
   const photoInputRef = useRef(null);
+  // On phones and tablets: one button opens the camera, the other the photo library
+  const cameraInputRef = useRef(null);
+  const isTouch = useCoarsePointer();
 
   const handleProgressPhotoSelected = async (e) => {
     const files = Array.from(e.target.files || []);
@@ -1361,12 +1345,14 @@ export default function BlueprintViewer({
                   </div>
 
                   {canUploadPhotos && (
-                    <button
-                      type="button"
-                      onClick={() => photoInputRef.current?.click()}
-                      disabled={isUploadingPhoto}
-                      className="btn btn-primary"
-                      style={{
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {isTouch && (
+                        <button
+                          type="button"
+                          onClick={() => cameraInputRef.current?.click()}
+                          disabled={isUploadingPhoto}
+                          className="btn btn-primary"
+                          style={{
                         height: 30,
                         padding: '0 11px',
                         fontSize: 12,
@@ -1376,14 +1362,35 @@ export default function BlueprintViewer({
                         alignItems: 'center',
                         gap: 6,
                       }}
-                    >
-                      {isUploadingPhoto ? (
-                        <Loader2 size={13} className="sync-badge__spin" aria-hidden="true" />
-                      ) : (
-                        <Upload size={13} aria-hidden="true" />
+                        >
+                          <Camera size={13} aria-hidden="true" />
+                          <span>Take photo</span>
+                        </button>
                       )}
-                      <span>{isUploadingPhoto ? 'Uploading…' : 'Add photo'}</span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => photoInputRef.current?.click()}
+                        disabled={isUploadingPhoto}
+                        className={isTouch ? 'btn btn-secondary' : 'btn btn-primary'}
+                        style={{
+                        height: 30,
+                        padding: '0 11px',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        borderRadius: 7,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                      }}
+                      >
+                        {isUploadingPhoto ? (
+                          <Loader2 size={13} className="sync-badge__spin" aria-hidden="true" />
+                        ) : (
+                          <Upload size={13} aria-hidden="true" />
+                        )}
+                        <span>{isUploadingPhoto ? 'Uploading…' : isTouch ? 'Choose photo' : 'Add photo'}</span>
+                      </button>
+                    </div>
                   )}
 
                   <input
@@ -1394,6 +1401,15 @@ export default function BlueprintViewer({
                     onChange={handleProgressPhotoSelected}
                     style={{ display: 'none' }}
                     aria-label="Upload progress photo"
+                  />
+                  <input
+                    ref={cameraInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={handleProgressPhotoSelected}
+                    style={{ display: 'none' }}
+                    aria-label="Take a progress photo"
                   />
                 </div>
 

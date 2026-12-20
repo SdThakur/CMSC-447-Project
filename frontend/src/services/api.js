@@ -673,7 +673,8 @@ export const api = {
     });
     if (!res.ok) throw new Error('Failed to update pin');
     const updated = await res.json();
-    await localDb.pins.put(updated);
+    // The server has the change; the device cache is best effort
+    try { if (updated?.id) await localDb.pins.put(updated); } catch (err) { console.warn('Could not cache the updated pin:', err); }
     return updated;
   },
 
@@ -684,11 +685,14 @@ export const api = {
       body: JSON.stringify({ status, comment })
     });
     if (!res.ok) {
-      const err = await res.json().catch(() => ({ error: 'Failed to update status' }));
-      throw new Error(err.error || 'Failed to update status');
+      const err = await res.json().catch(() => ({}));
+      // FastAPI puts the reason in "detail" (e.g. a role that may not make this change)
+      const reason = typeof err.detail === 'string' ? err.detail : err.error;
+      throw new Error(reason || 'Couldn’t change the status.');
     }
     const updated = await res.json();
-    await localDb.pins.put(updated);
+    // The server has the change; the device cache is best effort
+    try { if (updated?.id) await localDb.pins.put(updated); } catch (err) { console.warn('Could not cache the updated pin:', err); }
     return updated;
   },
 
@@ -699,11 +703,13 @@ export const api = {
       body: JSON.stringify(payload)
     });
     if (!res.ok) {
-      const err = await res.json().catch(() => ({ error: 'Failed to assign pin' }));
-      throw new Error(err.error || 'Failed to assign pin');
+      const err = await res.json().catch(() => ({}));
+      const reason = typeof err.detail === 'string' ? err.detail : err.error;
+      throw new Error(reason || 'Couldn’t assign the punch item.');
     }
     const updated = await res.json();
-    await localDb.pins.put(updated);
+    // The server has the change; the device cache is best effort
+    try { if (updated?.id) await localDb.pins.put(updated); } catch (err) { console.warn('Could not cache the updated pin:', err); }
     return updated;
   },
 
@@ -1243,6 +1249,7 @@ export const api = {
     format = 'punch-report',
     sheetId = null,
     pinId = null,
+    pinIds = null,
     itemNumber = null,
   }) {
     if (!projectId) {
@@ -1250,8 +1257,11 @@ export const api = {
     }
 
     const params = new URLSearchParams();
+    const selection = Array.isArray(pinIds) ? pinIds.filter(Boolean) : [];
     if (pinId) {
       params.set('pinId', pinId);
+    } else if (selection.length > 0) {
+      params.set('pinIds', selection.join(','));
     } else if (sheetId && sheetId !== 'all') {
       params.set('sheetId', sheetId);
     }
@@ -1264,7 +1274,9 @@ export const api = {
       csv: 'PunchList.csv',
     };
     const suffix = suffixByFormat[format] || 'PunchList.csv';
-    const prefix = pinId ? `${projectCode}_Pin_${itemNumber || pinId}` : projectCode;
+    const prefix = pinId
+      ? `${projectCode}_Pin_${itemNumber || pinId}`
+      : selection.length > 0 ? `${projectCode}_${selection.length}_Items` : projectCode;
     const filename = `${prefix}_${suffix}`;
     const url = `${BASE_URL}/projects/${projectId}/export/${format}${qs}`;
 

@@ -40,8 +40,33 @@ def _load_scoped_sheets_and_pins(
     building_id: Optional[str] = None,
     floor_level: Optional[str] = None,
     pin_id: Optional[str] = None,
+    pin_ids: Optional[list[str]] = None,
 ) -> tuple[list, list]:
-    """Load sheets and pins filtered to the requested pin, sheet, or floor scope."""
+    """Load sheets and pins filtered to the requested pin(s), sheet, or floor scope."""
+    if pin_ids and not pin_id:
+        wanted = set(pin_ids)
+        pins = [
+            p for p in execute_query(
+                "SELECT * FROM pins WHERE project_id=:proj ORDER BY item_number ASC",
+                {"proj": project_id},
+            )
+            if str(p.get("id")) in wanted
+        ]
+        if not pins:
+            raise HTTPException(404, "None of the selected punch items were found in this project")
+        if current_user.get("role") != "admin":
+            if any(not can_user_access_pin(current_user, p) for p in pins):
+                raise HTTPException(403, "Forbidden: you do not have access to every selected punch item")
+        sheet_ids = {str(p.get("sheet_id")) for p in pins if p.get("sheet_id")}
+        sheets = [
+            s for s in execute_query(
+                "SELECT * FROM sheets WHERE project_id=:proj ORDER BY sheet_number ASC",
+                {"proj": project_id},
+            )
+            if str(s.get("id")) in sheet_ids
+        ]
+        return sheets, pins
+
     if pin_id:
         pin = execute_one(
             "SELECT * FROM pins WHERE id=:pid AND project_id=:proj",
@@ -147,11 +172,26 @@ def _enrich_pins_for_export(pins: list) -> list:
     return enriched
 
 
-def _export_filename(project: dict, pins: list, pin_id: Optional[str], suffix: str) -> str:
+MAX_EXPORT_PIN_IDS = 500
+
+
+def _parse_pin_ids(pin_ids: Optional[str]) -> Optional[list[str]]:
+    """pinIds=a,b,c (the dashboard's selected items) as a list, or None."""
+    if not isinstance(pin_ids, str) or not pin_ids:
+        return None
+    ids = list(dict.fromkeys(x.strip() for x in pin_ids.split(",") if x.strip()))
+    if len(ids) > MAX_EXPORT_PIN_IDS:
+        raise HTTPException(422, f"Select at most {MAX_EXPORT_PIN_IDS} punch items to export at once")
+    return ids or None
+
+
+def _export_filename(project: dict, pins: list, pin_id: Optional[str], suffix: str, selected: bool = False) -> str:
     code = project.get("code", "PRJ")
     if pin_id and pins:
         item_num = pins[0].get("item_number") or pin_id
         return f"{code}_Pin_{item_num}_{suffix}"
+    if selected:
+        return f"{code}_{len(pins)}_Items_{suffix}"
     return f"{code}_{suffix}"
 
 
@@ -162,10 +202,12 @@ async def export_annotated_pdf(
     buildingId: Optional[str] = Query(None),
     floorLevel: Optional[str] = Query(None),
     pinId: Optional[str] = Query(None),
+    pinIds: Optional[str] = Query(None, description="Comma-separated punch item ids (the dashboard selection)"),
     current_user: dict = Depends(get_current_user),
 ):
     project = _require_export_access(current_user, project_id)
-    sheets, pins = _load_scoped_sheets_and_pins(project_id, current_user, sheetId, buildingId, floorLevel, pinId)
+    selected_ids = _parse_pin_ids(pinIds)
+    sheets, pins = _load_scoped_sheets_and_pins(project_id, current_user, sheetId, buildingId, floorLevel, pinId, selected_ids)
 
     markups = execute_query(
         "SELECT m.* FROM markups m JOIN sheets s ON s.id=m.sheet_id WHERE s.project_id=:pid",
@@ -173,7 +215,7 @@ async def export_annotated_pdf(
     )
 
     pdf_bytes = generate_annotated_pdf(project, sheets, pins, markups)
-    filename = _export_filename(project, pins, pinId, "Annotated_PlanSet.pdf")
+    filename = _export_filename(project, pins, pinId, "Annotated_PlanSet.pdf", selected=bool(selected_ids))
     add_audit_log(
         "EXPORT_ANNOTATED_PDF",
         user_id=current_user.get("id"),
@@ -197,15 +239,23 @@ async def export_punch_report(
     buildingId: Optional[str] = Query(None),
     floorLevel: Optional[str] = Query(None),
     pinId: Optional[str] = Query(None),
+    pinIds: Optional[str] = Query(None, description="Comma-separated punch item ids (the dashboard selection)"),
     current_user: dict = Depends(get_current_user),
 ):
     project = _require_export_access(current_user, project_id)
-    sheets, pins = _load_scoped_sheets_and_pins(project_id, current_user, sheetId, buildingId, floorLevel, pinId)
+    selected_ids = _parse_pin_ids(pinIds)
+    sheets, pins = _load_scoped_sheets_and_pins(project_id, current_user, sheetId, buildingId, floorLevel, pinId, selected_ids)
     pins = _enrich_pins_for_export(pins)
-    audit_logs = get_audit_logs(project_id=project_id, pin_id=pinId) if pinId else get_audit_logs(project_id=project_id)
+    if pinId:
+        audit_logs = get_audit_logs(project_id=project_id, pin_id=pinId)
+    else:
+        audit_logs = get_audit_logs(project_id=project_id)
+        if selected_ids:
+            chosen = {str(p.get("id")) for p in pins}
+            audit_logs = [log for log in audit_logs if str(log.get("pin_id") or "") in chosen]
 
     pdf_bytes = generate_punch_list_report(project, pins, sheets, audit_logs)
-    filename = _export_filename(project, pins, pinId, "PunchList_Report.pdf")
+    filename = _export_filename(project, pins, pinId, "PunchList_Report.pdf", selected=bool(selected_ids))
     add_audit_log(
         "EXPORT_PUNCH_REPORT",
         user_id=current_user.get("id"),
@@ -229,10 +279,12 @@ def export_excel(
     buildingId: Optional[str] = Query(None),
     floorLevel: Optional[str] = Query(None),
     pinId: Optional[str] = Query(None),
+    pinIds: Optional[str] = Query(None, description="Comma-separated punch item ids (the dashboard selection)"),
     current_user: dict = Depends(get_current_user),
 ):
     project = _require_export_access(current_user, project_id)
-    sheets, pins = _load_scoped_sheets_and_pins(project_id, current_user, sheetId, buildingId, floorLevel, pinId)
+    selected_ids = _parse_pin_ids(pinIds)
+    sheets, pins = _load_scoped_sheets_and_pins(project_id, current_user, sheetId, buildingId, floorLevel, pinId, selected_ids)
     members = execute_query(
         """SELECT u.id, u.name, u.email, u.role, u.company, u.company_id
            FROM users u
@@ -241,7 +293,7 @@ def export_excel(
         {"pid": project_id},
     )
     xlsx_bytes = generate_project_excel(project, pins, sheets, members)
-    filename = _export_filename(project, pins, pinId, "Project_Report.xlsx")
+    filename = _export_filename(project, pins, pinId, "Project_Report.xlsx", selected=bool(selected_ids))
     add_audit_log(
         "EXPORT_EXCEL",
         user_id=current_user.get("id"),
@@ -265,12 +317,14 @@ def export_csv(
     buildingId: Optional[str] = Query(None),
     floorLevel: Optional[str] = Query(None),
     pinId: Optional[str] = Query(None),
+    pinIds: Optional[str] = Query(None, description="Comma-separated punch item ids (the dashboard selection)"),
     current_user: dict = Depends(get_current_user),
 ):
     project = _require_export_access(current_user, project_id)
-    sheets, pins = _load_scoped_sheets_and_pins(project_id, current_user, sheetId, buildingId, floorLevel, pinId)
+    selected_ids = _parse_pin_ids(pinIds)
+    sheets, pins = _load_scoped_sheets_and_pins(project_id, current_user, sheetId, buildingId, floorLevel, pinId, selected_ids)
     csv_content = generate_punch_list_csv(pins, sheets)
-    filename = _export_filename(project, pins, pinId, "PunchList.csv")
+    filename = _export_filename(project, pins, pinId, "PunchList.csv", selected=bool(selected_ids))
     add_audit_log(
         "EXPORT_CSV",
         user_id=current_user.get("id"),

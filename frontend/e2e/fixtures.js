@@ -85,6 +85,12 @@ function apiResponse(path, method, opts = {}, body = null) {
   if (method === 'POST' && (path === '/api/pins' || /^\/api\/projects\/[^/]+\/pins$/.test(path))) {
     return { ...(body || {}), id: 'pin-e2e-new', item_number: 104, created_at: '2026-12-18T12:00:00Z' };
   }
+  // A status change or assignment comes back as the updated pin
+  const pinAction = path.match(/^\/api\/pins\/([^/]+)\/(status|assign)$/);
+  if (pinAction && method !== 'GET') {
+    const found = allPins.find((p) => p.id === pinAction[1]) || { id: pinAction[1] };
+    return pinAction[2] === 'status' ? { ...found, status: body?.status } : { ...found, ...(body || {}) };
+  }
   if (method !== 'GET') return {};
   if (path === '/api/auth/me') return user;
   if (path === '/api/auth/demo-status') return { enabled: false };

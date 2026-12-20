@@ -175,7 +175,8 @@
   --z-rail: 20;
   --z-popover: 30;
   --z-sheet: 40;
-  --z-toast: 50;
+  /* Above every drawer, dialog and viewer (those still use 100–1000) */
+  --z-toast: 1100;
 
   /* Spacing Tokens (figma-designer GAP scope) */
   --spacing-0: 0px;
@@ -716,7 +717,7 @@ button:disabled {
 }
 
 @keyframes toast-in {
-  from { opacity: 0; transform: translateY(12px); }
+  from { opacity: 0; transform: translate(-50%, -8px); }
 }
 
 @keyframes ui-spin {

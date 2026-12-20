@@ -240,3 +240,38 @@ export async function fetchAssignablePartners(apiClient) {
 
   return list;
 }
+
+/** The /pins/:id/assign body for a partner from fetchAssignablePartners (null = unassign). */
+export function assignmentPayload(partner) {
+  if (!partner) {
+    return {
+      subcontractor_company_id: null,
+      contractor_company_id: null,
+      user_id: null,
+      assigned_to_name: '',
+      assigned_to_company: '',
+    };
+  }
+  const companyKey = partner.role === 'general_contractor' ? 'contractor_company_id' : 'subcontractor_company_id';
+  return {
+    [companyKey]: partner.companyId,
+    user_id: partner.userId,
+    assigned_to_name: partner.name || '',
+    assigned_to_company: partner.company || '',
+  };
+}
+
+/** True when a punch item is assigned to this user, by id, by name, or to their company with no person named. */
+export function isAssignedToUser(pin, user) {
+  if (!pin || !user) return false;
+  const myId = user.id != null ? String(user.id) : null;
+  const ids = [pin.assigned_to, pin.assigned_to_id, pin.assignee_id, pin.assigned_to_user_id]
+    .filter((v) => v != null)
+    .map(String);
+  if (myId && ids.includes(myId)) return true;
+  const a = resolvePinAssignee(pin);
+  const myName = String(user.name || '').trim().toLowerCase();
+  if (myName && a.personName.toLowerCase() === myName) return true;
+  const myCompany = String(user.company || '').trim().toLowerCase();
+  return Boolean(myCompany) && !a.personName && a.companyName.toLowerCase() === myCompany;
+}
