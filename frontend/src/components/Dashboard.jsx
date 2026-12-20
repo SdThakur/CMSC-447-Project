@@ -15,7 +15,6 @@ import {
   FileText,
   FileSpreadsheet,
   Loader2,
-  MapPinPlus,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -289,7 +288,8 @@ export default function Dashboard({
   punchItems = [],
   auditLogs = [],
   onOpenBlueprint,
-  onNewPunch,
+  // The rail or the floating button holds New punch; keep Open blueprint quieter beside it
+  canCreatePunch = false,
   onUploadBlueprint,
   onExportProject,
   onSelectPunch,
@@ -609,13 +609,8 @@ export default function Dashboard({
             </Button>
           )}
           {onOpenBlueprint && (
-            <Button variant={onNewPunch ? 'secondary' : 'primary'} icon={<Layers size={16} aria-hidden="true" />} onClick={onOpenBlueprint}>
+            <Button variant={canCreatePunch ? 'secondary' : 'primary'} icon={<Layers size={16} aria-hidden="true" />} onClick={onOpenBlueprint}>
               Open blueprint
-            </Button>
-          )}
-          {onNewPunch && (
-            <Button variant="primary" className="dashboard-new-punch" icon={<MapPinPlus size={16} aria-hidden="true" />} onClick={onNewPunch}>
-              New punch
             </Button>
           )}
         </div>

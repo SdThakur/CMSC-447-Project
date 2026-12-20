@@ -54,7 +54,6 @@
 
 .dashboard-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 /* Small screens have the floating New punch button instead */
-@media (max-width: 820px) { .dashboard-actions .dashboard-new-punch { display: none; } }
 
 /* ── Status strip ───────────────────────────────────────────────────────── */
 .status-strip {
