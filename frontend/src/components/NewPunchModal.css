@@ -51,7 +51,7 @@
   height: 40px;
   border-radius: 10px;
   background: var(--hivis);
-  color: var(--graphite);
+  color: var(--on-hivis);
 }
 
 .np-header__text { flex: 1; min-width: 0; }
@@ -117,7 +117,7 @@
   font-weight: 700;
 }
 
-.np-steps__step[aria-current='step'] .np-steps__num { background: var(--graphite); color: var(--text-inverse); }
+.np-steps__step[aria-current='step'] .np-steps__num { background: var(--graphite-fill); color: var(--text-inverse); }
 
 /* ── Body ─────────────────────────────────────────────────── */
 .np-form {
@@ -314,7 +314,7 @@
 }
 
 .np-priority__option--critical[aria-checked='true'] {
-  background: var(--redline);
+  background: var(--redline-fill);
   color: var(--text-inverse);
 }
 

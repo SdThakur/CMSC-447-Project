@@ -45,8 +45,8 @@ function resolveTradeInfo(punch) {
   const disc = (punch?.discipline || '').toString().trim().toLowerCase();
   const mappedCode = DISCIPLINE_TO_TRADE[disc];
   if (mappedCode && TRADES[mappedCode]) return TRADES[mappedCode];
-  if (raw) return { code: raw.slice(0, 2), name: raw, color: 'var(--graphite-60)' };
-  return TRADES.AC || { code: 'AC', name: 'Architectural', color: 'var(--graphite-60)' };
+  if (raw) return { code: raw.slice(0, 2), name: raw, color: 'var(--muted-fill)' };
+  return TRADES.AC || { code: 'AC', name: 'Architectural', color: 'var(--muted-fill)' };
 }
 
 function formatPunchId(punch) {

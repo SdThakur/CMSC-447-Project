@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { getThemeChoice, setThemeChoice } from '../utils/theme';
 import {
   User,
   Building2,
@@ -89,6 +90,7 @@ function useOnline() {
 
 export default function SettingsPage({ currentUser, onUpdateUser, project, onSaveProject }) {
   const [activeTab, setActiveTab] = useState('profile');
+  const [themeChoice, setThemeChoiceState] = useState(getThemeChoice);
   const [toast, setToast] = useState(null); // { tone, text }
   const toastTimer = useRef(null);
   const flash = useCallback((text, tone = 'success') => {
@@ -376,7 +378,8 @@ export default function SettingsPage({ currentUser, onUpdateUser, project, onSav
         <div className="settings-panel">
           {/* ── Profile ─────────────────────────────────────────────── */}
           {activeTab === 'profile' && (
-            <form className="settings-section" onSubmit={handleSaveProfile} aria-labelledby="settings-profile-title">
+            <div className="settings-section">
+            <form className="settings-subsection" onSubmit={handleSaveProfile} aria-labelledby="settings-profile-title">
               <header className="settings-section__head">
                 <h2 id="settings-profile-title" className="settings-section__title">Profile</h2>
                 <p className="settings-section__desc">How you appear on pins, comments and photos.</p>
@@ -430,6 +433,28 @@ export default function SettingsPage({ currentUser, onUpdateUser, project, onSav
                 </Button>
               </div>
             </form>
+
+            <section className="settings-subsection" aria-labelledby="settings-appearance-title">
+              <header className="settings-section__head">
+                <h3 id="settings-appearance-title" className="settings-section__subtitle">Appearance</h3>
+                <p className="settings-section__desc">Applies to this device. Drawings always stay on white paper.</p>
+              </header>
+              <Field label="Theme">
+                <Select
+                  name="theme"
+                  value={themeChoice}
+                  onChange={(e) => {
+                    setThemeChoiceState(e.target.value);
+                    setThemeChoice(e.target.value);
+                  }}
+                >
+                  <option value="system">Match this device</option>
+                  <option value="light">Light</option>
+                  <option value="dark">Dark</option>
+                </Select>
+              </Field>
+            </section>
+            </div>
           )}
 
           {/* ── Project ─────────────────────────────────────────────── */}

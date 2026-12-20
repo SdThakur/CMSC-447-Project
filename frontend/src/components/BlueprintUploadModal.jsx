@@ -23,11 +23,11 @@ import { useFocusTrap } from '../hooks/useFocusTrap';
 import './BlueprintUploadModal.css';
 
 const ACCEPTED_TYPES = {
-  'application/pdf': { label: 'PDF', icon: FileText, color: '#B45309' },
-  'image/png':       { label: 'PNG', icon: ImageIcon, color: '#1D4ED8' },
-  'image/jpeg':      { label: 'JPEG', icon: ImageIcon, color: '#1D4ED8' },
-  'image/tiff':      { label: 'TIFF', icon: ImageIcon, color: '#1D4ED8' },
-  'image/webp':      { label: 'WebP', icon: ImageIcon, color: '#1D4ED8' },
+  'application/pdf': { label: 'PDF', icon: FileText, color: 'var(--hivis-ink)' },
+  'image/png':       { label: 'PNG', icon: ImageIcon, color: 'var(--blueline)' },
+  'image/jpeg':      { label: 'JPEG', icon: ImageIcon, color: 'var(--blueline)' },
+  'image/tiff':      { label: 'TIFF', icon: ImageIcon, color: 'var(--blueline)' },
+  'image/webp':      { label: 'WebP', icon: ImageIcon, color: 'var(--blueline)' },
 };
 const ACCEPT_STRING = Object.keys(ACCEPTED_TYPES).join(',');
 const MAX_FILE_SIZE_MB = 200;

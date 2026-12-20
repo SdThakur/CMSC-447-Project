@@ -19,8 +19,20 @@
     <link rel="manifest" href="/manifest.json" />
 
     <!-- ── Theme ────────────────────────────────────────────────── -->
-    <meta name="theme-color" content="#D97706" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#18181B" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#F2F4F3" />
+    <!-- Light or dark before first paint (src/utils/theme.js keeps it in step) -->
+    <script>
+      (function () {
+        var dark = false;
+        try {
+          var c = localStorage.getItem('punchlist-theme');
+          dark = c === 'dark' || (c !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        } catch (e) {}
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+        var bar = document.querySelector('meta[name="theme-color"]');
+        if (bar) bar.setAttribute('content', dark ? '#15191B' : '#F2F4F3');
+      })();
+    </script>
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
