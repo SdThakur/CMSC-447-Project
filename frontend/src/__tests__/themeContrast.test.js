@@ -3,16 +3,28 @@
  * (4.5:1 for normal text). Token values are read from styles/theme.css, so
  * changing a color there re-runs these checks.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TRADES } from '../data/constants';
 
 const css = readFileSync(resolve(__dirname, '../styles/theme.css'), 'utf8');
-const rootBlock = css.slice(css.indexOf(':root {'), css.indexOf('\n}', css.indexOf(':root {')));
+const rootStart = css.indexOf(':root,');
+const rootBlock = css.slice(rootStart, css.indexOf('\n}', rootStart));
 
-const raw = {};
-for (const m of rootBlock.matchAll(/--([\w-]+):\s*([^;]+);/g)) raw[m[1]] = m[2].trim();
+const darkStart = css.indexOf(":root[data-theme='dark'] {");
+const darkBlock = css.slice(darkStart, css.indexOf('\n}', darkStart));
+
+const read = (block) => {
+  const out = {};
+  for (const m of block.matchAll(/--([\w-]+):\s*([^;]+);/g)) out[m[1]] = m[2].trim();
+  return out;
+};
+const THEMES = {
+  light: read(rootBlock),
+  dark: { ...read(rootBlock), ...read(darkBlock) },
+};
+let raw = THEMES.light;
 
 function token(name, seen = new Set()) {
   const value = raw[name];
@@ -44,21 +56,27 @@ const WHITE = '#FFFFFF';
 const TOKEN_PAIRS = [
   ['text-main', 'bg'], ['text-secondary', 'bg'], ['text-muted', 'bg'], ['text-light', 'bg'],
   ['text-main', 'surface'], ['text-muted', 'surface'], ['text-light', 'surface'], ['text-light', 'surface-muted'],
-  ['graphite', 'hivis'], ['graphite', 'hivis-hover'], ['graphite', 'hivis-press'],
+  ['on-hivis', 'hivis'], ['on-hivis', 'hivis-hover'], ['on-hivis', 'hivis-press'],
+  ['text-main', 'surface-hover'], ['text-muted', 'surface-muted'], ['blueline', 'vellum'],
   ['hivis-ink', 'sheet'], ['hivis-ink', 'hivis-tint'], ['hivis-ink', 'vellum'], ['amber', 'amber-light'],
   ['redline', 'sheet'], ['redline', 'redline-tint'], ['blueline', 'sheet'], ['blueline', 'blueline-tint'],
   ['go', 'sheet'], ['go', 'go-tint'], ['hold', 'sheet'], ['hold', 'hold-tint'],
   ['status-open', 'status-open-bg'], ['status-progress', 'status-progress-bg'],
   ['status-review', 'status-review-bg'], ['status-resolved', 'status-resolved-bg'],
   ['danger', 'danger-bg'], ['success', 'success-light'], ['warning', 'warning-bg'], ['info', 'info-bg'],
-  ['text-on-dark-muted', 'ink'],
+  ['text-on-dark-muted', 'ink-fill'], ['danger', 'sheet'], ['go', 'vellum'], ['redline', 'vellum'],
+  ['hivis-ink-hover', 'amber-soft'], ['hivis-ink-hover', 'amber-soft-tint'],
 ];
 
 // White text sits on these fills (buttons, badges, pin numbers, trade stamps)
-const WHITE_ON = ['amber', 'hivis-ink', 'redline', 'blueline', 'go', 'ink', 'danger',
+const WHITE_ON = ['amber-fill', 'hivis-ink-fill', 'redline-fill', 'blueline-fill', 'go-fill', 'hold-fill',
+  'ink-fill', 'graphite-fill', 'danger-fill', 'crimson-fill', 'muted-fill',
   'trade-mp', 'trade-ac', 'trade-el', 'trade-fp', 'trade-st', 'trade-gl', 'trade-dw', 'trade-fl'];
 
-describe('theme contrast (WCAG AA, 4.5:1)', () => {
+describe.each(['light', 'dark'])('%s theme contrast (WCAG AA, 4.5:1)', (theme) => {
+  beforeAll(() => { raw = THEMES[theme]; });
+  afterAll(() => { raw = THEMES.light; });
+
   it.each(TOKEN_PAIRS)('--%s on --%s', (fg, bg) => {
     expect(contrast(token(fg), token(bg))).toBeGreaterThanOrEqual(4.5);
   });
@@ -66,7 +84,15 @@ describe('theme contrast (WCAG AA, 4.5:1)', () => {
   it.each(WHITE_ON)('white text on --%s', (bg) => {
     expect(contrast(WHITE, token(bg))).toBeGreaterThanOrEqual(4.5);
   });
+});
 
+describe('dark theme keeps fills and paper fixed', () => {
+  it.each(['paper', 'on-hivis', 'hivis', ...WHITE_ON])('--%s is the same in both themes', (name) => {
+    expect(THEMES.dark[name]).toBe(THEMES.light[name]);
+  });
+});
+
+describe('theme tokens', () => {
   it.each(Object.values(TRADES).map((t) => [t.code, t.color, t.text, t.bg]))(
     'trade %s: white on color, text on tint', (_code, color, text, bg) => {
       expect(contrast(WHITE, color)).toBeGreaterThanOrEqual(4.5);

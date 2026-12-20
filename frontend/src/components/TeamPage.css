@@ -92,8 +92,8 @@
   background: var(--sheet);
   box-shadow: inset 0 0 0 1.5px var(--graphite-45);
 }
-.team-person__presence.is-on-site { background: var(--go); box-shadow: none; }
-.team-person__presence.is-away { background: var(--hold); box-shadow: none; }
+.team-person__presence.is-on-site { background: var(--go-fill); box-shadow: none; }
+.team-person__presence.is-away { background: var(--hold-fill); box-shadow: none; }
 .team-person__presence-text { display: none; font-size: var(--text-12); color: var(--text-muted); }
 .team-col-org { min-width: 140px; max-width: 200px; }
 .team-person__name { font-weight: 600; color: var(--graphite); }
@@ -126,8 +126,8 @@
   border-radius: 50%;
   background: var(--graphite-45);
 }
-.team-presence.is-on-site::before { background: var(--go); }
-.team-presence.is-away::before { background: var(--hold); }
+.team-presence.is-on-site::before { background: var(--go-fill); }
+.team-presence.is-away::before { background: var(--hold-fill); }
 .team-presence.is-offline::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--graphite-45); }
 
 .team-actions {

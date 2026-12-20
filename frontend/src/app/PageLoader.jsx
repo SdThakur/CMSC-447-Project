@@ -10,10 +10,10 @@ export default function PageLoader() {
     }}>
       <span style={{
         width: 20, height: 20, borderRadius: '50%',
-        border: '2.5px solid #D97706', borderTopColor: 'transparent',
+        border: '2.5px solid var(--hivis-ink)', borderTopColor: 'transparent',
         animation: 'ui-spin 0.7s linear infinite', display: 'inline-block',
       }} />
-      <span style={{ fontSize: 14, color: '#78716C', fontWeight: 500 }}>Loading…</span>
+      <span style={{ fontSize: 14, color: 'var(--text-muted)', fontWeight: 500 }}>Loading…</span>
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>
   );

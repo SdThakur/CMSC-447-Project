@@ -7,7 +7,7 @@ export default function DemoOverviewOnly({ onBack, onSignIn }) {
       <div style={{
         maxWidth: 460,
         width: '100%',
-        backgroundColor: '#FFFFFF',
+        backgroundColor: 'var(--surface)',
         border: '1px solid var(--border)',
         borderRadius: 14,
         padding: '28px 24px',

@@ -53,7 +53,7 @@
   width: 28px;
   height: 28px;
   border-radius: var(--radius-control);
-  background: var(--graphite);
+  background: var(--graphite-fill);
   color: var(--on-dark);
 }
 
@@ -187,7 +187,7 @@
   padding: 0 4px;
   border: 2px solid var(--sheet);
   border-radius: var(--radius-full);
-  background: var(--redline);
+  background: var(--redline-fill);
   color: var(--on-dark);
   font-size: var(--text-13);
   font-weight: 700;

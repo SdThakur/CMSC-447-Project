@@ -244,7 +244,7 @@
 .photo-lightbox__compare-btn[aria-pressed='true'] {
   border-color: var(--hivis);
   background: var(--hivis);
-  color: var(--graphite);
+  color: var(--on-hivis);
 }
 
 .photo-lightbox__sidebar {
@@ -257,7 +257,7 @@
   overflow-y: auto;
   padding: 72px 22px 22px;
   border-left: 1px solid var(--ink-subtle);
-  background: var(--graphite);
+  background: var(--graphite-fill);
   color: var(--on-dark);
 }
 .photo-lightbox__tags { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
