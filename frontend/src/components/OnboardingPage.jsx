@@ -118,7 +118,7 @@ export default function OnboardingPage({ token, onComplete, onBackToLogin }) {
         <div className="onboard-body">
           {/* Loading State */}
           {loading && (
-            <div style={{ textAlign: 'center', padding: '40px 0', color: '#71717A' }}>
+            <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)' }}>
               <div style={{
                 width: 32,
                 height: 32,
@@ -157,10 +157,10 @@ export default function OnboardingPage({ token, onComplete, onBackToLogin }) {
           {!loading && success && (
             <div style={{ textAlign: 'center', padding: '30px 10px' }}>
               <CheckCircle2 size={52} color="#16A34A" style={{ margin: '0 auto 16px' }} />
-              <h2 style={{ fontSize: 20, fontWeight: 700, color: '#18181B', marginBottom: 8 }}>
+              <h2 style={{ fontSize: 20, fontWeight: 700, color: 'var(--text-main)', marginBottom: 8 }}>
                 Password set
               </h2>
-              <p style={{ fontSize: 'var(--text-15)', color: '#52525B', margin: 0 }}>
+              <p style={{ fontSize: 'var(--text-15)', color: 'var(--text-secondary)', margin: 0 }}>
                 Your account is now activated. Entering PunchList Pro…
               </p>
             </div>
@@ -185,10 +185,10 @@ export default function OnboardingPage({ token, onComplete, onBackToLogin }) {
               </div>
 
               <div style={{ marginBottom: 20 }}>
-                <h3 style={{ fontSize: 16, fontWeight: 700, color: '#18181B', margin: '0 0 6px' }}>
+                <h3 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-main)', margin: '0 0 6px' }}>
                   Create your password
                 </h3>
-                <p style={{ fontSize: 13, color: '#52525B', margin: 0, lineHeight: 1.4 }}>
+                <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0, lineHeight: 1.4 }}>
                   Welcome to the team! Set a secure permanent password to activate your account and access your blueprints.
                 </p>
               </div>

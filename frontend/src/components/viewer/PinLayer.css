@@ -78,7 +78,7 @@
 
 /* Critical and still open: solid redline head */
 .sheet-pin.is-critical .sheet-pin__head {
-  background: var(--redline);
+  background: var(--redline-fill);
   color: var(--on-dark);
 }
 
@@ -90,7 +90,7 @@
   box-shadow: 0 1px 3px rgba(34, 40, 43, 0.18);
 }
 .sheet-pin.is-closed .sheet-pin__trade {
-  background: var(--graphite-45);
+  background: var(--muted-fill);
 }
 
 /* Selected (and keyboard focus): blueline ring */
@@ -111,13 +111,13 @@
 .sheet-pin--group .sheet-pin__head {
   width: 36px;
   height: 36px;
-  background: var(--graphite);
+  background: var(--graphite-fill);
   border: 2.5px solid var(--sheet);
   color: var(--on-dark);
   box-shadow: 0 0 0 2px var(--redline), 0 2px 8px rgba(34, 40, 43, 0.3);
 }
 .sheet-pin--group.is-critical .sheet-pin__head {
-  background: var(--redline);
+  background: var(--redline-fill);
 }
 
 /* Motion 1 of 3 (see theme.css): a newly dropped pin drops onto the sheet. */

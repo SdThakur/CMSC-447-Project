@@ -270,6 +270,38 @@ test.describe('the form looks right', () => {
   });
 });
 
+test.describe('the form in dark mode', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('punchlist-theme', 'dark'));
+  });
+
+  test('looks right at 1440px, drawing still on white paper', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, '/dashboard', 'main', { sheets: [sheetInBuilding] });
+    const form = await openFormFromRail(page);
+    await form.getByLabel('Building').selectOption('albin-o-kuhn-library');
+    await form.getByLabel('Floor').selectOption('1st Floor');
+    await page.waitForLoadState('networkidle');
+    const paper = await form.locator('.sheet-picker__sheet').evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(paper).toBe('rgb(255, 255, 255)');
+    await expect(page).toHaveScreenshot('dark-new-punch-1440.png', { animations: 'disabled', maxDiffPixelRatio: 0.01 });
+  });
+
+  test('has no serious accessibility issues, contrast included', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, '/dashboard', 'main', { sheets: [sheetInBuilding] });
+    await openFormFromRail(page);
+    await page.addScriptTag({ path: AXE_PATH });
+    const violations = await page.evaluate(async () => {
+      // eslint-disable-next-line no-undef
+      const res = await axe.run(document.querySelector('.np-dialog'), { resultTypes: ['violations'] });
+      return res.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
+        .map((v) => ({ id: v.id, help: v.help, nodes: v.nodes.slice(0, 4).map((n) => `${n.target.join(' ')} :: ${(n.any[0]?.message || '').slice(0, 120)}`) }));
+    });
+    expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
+  });
+});
+
 test('creating a punch item saves the spot, confirms, and offers View on drawing', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, '/dashboard', 'main', { sheets: [sheetInBuilding] });

@@ -81,7 +81,7 @@
   width: 100%;
   text-align: left;
   padding: 12px;
-  background-color: #FFFFFF;
+  background-color: var(--surface);
   border: 1.5px solid var(--border);
   border-radius: var(--radius-lg);
   cursor: pointer;
@@ -92,7 +92,7 @@
 }
 
 .export-format-card:hover {
-  border-color: #D4CFC5;
+  border-color: var(--border);
   background-color: var(--surface-muted);
 }
 
@@ -139,7 +139,7 @@
 }
 
 .export-format-card.is-selected .export-format-ext {
-  background-color: #FFFFFF;
+  background-color: var(--surface);
   border-color: #F59E0B;
   color: var(--hivis-ink-hover);
 }

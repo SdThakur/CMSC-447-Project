@@ -556,7 +556,7 @@ export default function BlueprintViewer({
         <div style={{
           width: '100%',
           maxWidth: 460,
-          backgroundColor: '#FFFFFF',
+          backgroundColor: 'var(--surface)',
           border: '1px solid var(--border)',
           borderRadius: 12,
           padding: '32px 28px 28px',
@@ -569,13 +569,13 @@ export default function BlueprintViewer({
             width: 52,
             height: 52,
             borderRadius: 12,
-            backgroundColor: '#FEF3C7',
+            backgroundColor: 'var(--hold-tint)',
             border: '1px solid #FDE68A',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             marginBottom: 18,
-            color: '#B45309'
+            color: 'var(--hivis-ink)'
           }}>
             <LayersIcon size={24} strokeWidth={2} aria-hidden="true" />
           </div>
@@ -675,8 +675,8 @@ export default function BlueprintViewer({
         cursor: activeTool === 'dropPin' ? 'crosshair' : isPanning ? 'grabbing' : 'grab',
         backgroundColor: 'var(--bg-canvas)',
         backgroundImage: `
-          radial-gradient(#D6D1C4 1px, transparent 1px),
-          radial-gradient(#D6D1C4 1px, #EDE8DE 1px)
+          radial-gradient(var(--canvas-dot) 1px, transparent 1px),
+          radial-gradient(var(--canvas-dot) 1px, var(--bg-canvas) 1px)
         `,
         backgroundSize: '24px 24px',
         userSelect: 'none'
@@ -686,6 +686,7 @@ export default function BlueprintViewer({
           CANVAS DRAWING SHEET (Uploaded Image or Inline SVG + Pins)
           ------------------------------------------------------------- */}
       <div
+        className="on-paper"
         style={{
           position: 'absolute',
           left: 0,
@@ -694,7 +695,7 @@ export default function BlueprintViewer({
           transformOrigin: '0 0',
           transition: smoothZoom && !isPanning ? 'transform 160ms ease-out' : 'none',
           boxShadow: '0 20px 60px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08)',
-          backgroundColor: '#FFFFFF',
+          backgroundColor: 'var(--paper)',
           width: activeSheet?.dimensions?.width || 1400,
           height: activeSheet?.dimensions?.height || 900
         }}
@@ -731,7 +732,7 @@ export default function BlueprintViewer({
                   objectFit: 'contain',
                   userSelect: 'none',
                   pointerEvents: 'none',
-                  backgroundColor: '#FFFFFF',
+                  backgroundColor: 'var(--paper)',
                   filter: darkLines ? DARK_LINES_FILTER : undefined
                 }}
               />
@@ -1333,7 +1334,7 @@ export default function BlueprintViewer({
                 marginBottom: 22,
                 padding: '14px 16px',
                 borderRadius: 10,
-                backgroundColor: '#FFFFFF',
+                backgroundColor: 'var(--surface)',
                 border: '1px solid var(--border)',
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12 }}>
@@ -1458,7 +1459,7 @@ export default function BlueprintViewer({
                 )}
 
                 {photoUploadError && (
-                  <div role="alert" style={{ fontSize: 12, color: '#DC2626', marginBottom: 10 }}>
+                  <div role="alert" style={{ fontSize: 12, color: 'var(--danger)', marginBottom: 10 }}>
                     {photoUploadError}
                   </div>
                 )}
@@ -1634,7 +1635,7 @@ export default function BlueprintViewer({
                 </div>
 
                 {commentError && (
-                  <div role="alert" style={{ fontSize: 12, color: '#DC2626', marginBottom: 8 }}>
+                  <div role="alert" style={{ fontSize: 12, color: 'var(--danger)', marginBottom: 8 }}>
                     {commentError}
                   </div>
                 )}
@@ -1772,7 +1773,7 @@ export default function BlueprintViewer({
                       padding: '0 12px',
                       borderRadius: 8,
                       border: '1px solid var(--border)',
-                      backgroundColor: '#FFFFFF',
+                      backgroundColor: 'var(--surface)',
                       color: 'var(--ink)',
                       fontSize: 13,
                       fontWeight: 600,

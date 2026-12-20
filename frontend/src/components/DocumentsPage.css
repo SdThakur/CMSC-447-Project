@@ -61,7 +61,7 @@
   padding: 0 16px;
   font-size: 13px;
   font-weight: 700;
-  background-color: var(--hivis-ink);
+  background-color: var(--hivis-ink-fill);
   border-color: var(--hivis-ink-hover);
   color: #FFFFFF;
 }
@@ -115,7 +115,7 @@
 }
 
 .documents-ledger__cell:hover {
-  background-color: #FCFBF8;
+  background-color: var(--surface-muted);
 }
 
 .documents-ledger__label {
@@ -138,7 +138,7 @@
 }
 
 .documents-ledger__dot--amber {
-  background-color: var(--amber);
+  background-color: var(--amber-fill);
 }
 
 .documents-ledger__dot--review {
@@ -217,7 +217,7 @@
   padding: 2px 10px;
   border-radius: var(--radius-sm, 4px);
   border: 1px solid rgba(185, 28, 28, 0.28);
-  background-color: #FFFFFF;
+  background-color: var(--surface);
   color: var(--danger, #991B1B);
   font-size: 12px;
   font-weight: 700;
@@ -227,7 +227,7 @@
 }
 
 .documents-alert__dismiss:hover {
-  background-color: #FEF2F2;
+  background-color: var(--redline-tint);
 }
 
 .documents-toolbar {
@@ -380,7 +380,7 @@
 /* Subtle active filter banner */
 .documents-status-strip {
   padding: 8px 18px;
-  background-color: #FFFDF9;
+  background-color: var(--surface);
   border-bottom: 1px solid var(--border-subtle, var(--graphite-08));
   display: flex;
   align-items: center;
@@ -400,7 +400,7 @@
   padding: 2px 8px;
   border-radius: var(--radius-sm, 4px);
   border: 1px solid var(--border, var(--graphite-14));
-  background-color: #FFFFFF;
+  background-color: var(--surface);
   color: var(--ink, var(--graphite));
   font-size: var(--text-12);
   font-weight: 600;
@@ -461,7 +461,7 @@
 }
 
 .documents-table tbody tr.is-sheet-row:hover {
-  background-color: #F8FAFC;
+  background-color: var(--surface-muted);
 }
 
 .documents-table td {
@@ -497,9 +497,9 @@
 }
 
 .documents-file-badge--pdf {
-  background-color: #FEF2F2;
-  border-color: #FECACA;
-  color: #B91C1C;
+  background-color: var(--redline-tint);
+  border-color: var(--danger-border);
+  color: var(--redline);
 }
 
 .documents-file-badge--sheet-data {
@@ -515,8 +515,8 @@
 }
 
 .documents-file-badge--cad {
-  background-color: #EEF2FF;
-  border-color: #C7D2FE;
+  background-color: var(--blueline-tint);
+  border-color: var(--info-border);
   color: #4338CA;
 }
 
@@ -567,32 +567,32 @@
 }
 
 .documents-category-badge--drawing-sets {
-  background-color: #EFF6FF;
-  border-color: #BFDBFE;
-  color: #1E40AF;
+  background-color: var(--blueline-tint);
+  border-color: var(--info-border);
+  color: var(--blueline);
 }
 
 .documents-category-badge--rfis {
-  background-color: #F5F3FF;
-  border-color: #DDD6FE;
-  color: #5B21B6;
+  background-color: var(--blueline-tint);
+  border-color: var(--info-border);
+  color: var(--status-review);
 }
 
 .documents-category-badge--submittals {
-  background-color: #DCFCE7;
-  border-color: #BBF7D0;
-  color: #166534;
+  background-color: var(--go-tint);
+  border-color: var(--success-border);
+  color: var(--go);
 }
 
 .documents-category-badge--specifications {
   background-color: var(--amber-light);
-  border-color: #FDE68A;
+  border-color: var(--warning-border);
   color: var(--hivis-ink-hover);
 }
 
 .documents-category-badge--closeout {
-  background-color: #F4F4F5;
-  border-color: #D4D4D8;
+  background-color: var(--surface-muted);
+  border-color: var(--border);
   color: var(--ink-subtle);
 }
 
@@ -680,7 +680,7 @@
   padding: 4px 10px;
   border-radius: var(--radius-md, 6px);
   border: 1px solid #B91C1C;
-  background-color: var(--redline);
+  background-color: var(--redline-fill);
   color: #FFFFFF;
   font-size: 12px;
   font-weight: 700;
@@ -697,7 +697,7 @@
   padding: 4px 10px;
   border-radius: var(--radius-md, 6px);
   border: 1px solid var(--border, var(--graphite-14));
-  background-color: #FFFFFF;
+  background-color: var(--surface);
   color: var(--text-secondary, var(--graphite-80));
   font-size: 12px;
   font-weight: 600;
@@ -947,7 +947,7 @@
   padding: 2px 8px;
   border-radius: var(--radius-sm, 4px);
   border: 1px solid var(--border, var(--graphite-14));
-  background-color: #FFFFFF;
+  background-color: var(--surface);
   color: var(--ink, var(--graphite));
   font-size: var(--text-12);
   font-weight: 600;

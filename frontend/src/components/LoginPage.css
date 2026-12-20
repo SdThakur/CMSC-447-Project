@@ -28,7 +28,7 @@
   flex-direction: column;
   gap: 32px;
   padding: 40px;
-  background: var(--graphite);
+  background: var(--graphite-fill);
   color: var(--on-dark);
 }
 
@@ -51,7 +51,7 @@
   color: var(--graphite);
 }
 
-.login-brand--compact .login-brand__logo { background: var(--graphite); color: var(--on-dark); }
+.login-brand--compact .login-brand__logo { background: var(--graphite-fill); color: var(--on-dark); }
 
 .login-aside__line {
   max-width: 16ch;
@@ -64,7 +64,7 @@
 .login-aside__sheet { width: 100%; max-width: 320px; }
 .login-aside__sheet rect,
 .login-aside__sheet line { fill: none; stroke: rgb(255 255 255 / 35%); stroke-width: 2; }
-.login-aside__sheet .is-pin { fill: var(--redline); stroke: var(--on-dark); stroke-width: 2; }
+.login-aside__sheet .is-pin { fill: var(--redline-fill); stroke: var(--on-dark); stroke-width: 2; }
 .login-aside__sheet .is-closed { fill: none; stroke: rgb(255 255 255 / 55%); stroke-width: 2; }
 
 /* ── Form ─────────────────────────────────────────────────────────────── */
