@@ -16,12 +16,14 @@ import {
   FileSpreadsheet,
   Loader2,
   MapPinPlus,
+  UserCheck,
+  X,
 } from 'lucide-react';
 import { TRADES } from '../data/constants';
 import { api } from '../services/api';
-import { resolvePinAssignee } from '../utils/pinNormalize';
+import { resolvePinAssignee, isAssignedToUser, fetchAssignablePartners, assignmentPayload } from '../utils/pinNormalize';
 import { relativeTime, exactTime, parseWhen, sentenceCase, isAccountEvent } from '../utils/activityFormat';
-import { Button, Chip, EmptyState, SearchInput, StatusChip } from '../ui';
+import { Button, Chip, EmptyState, SearchInput, Select, StatusChip } from '../ui';
 import './Dashboard.css';
 
 const DISCIPLINE_TO_TRADE = {
@@ -89,15 +91,32 @@ function readStatusFromUrl() {
   return v && FILTER_KEYS.has(v) ? v : 'all';
 }
 
-function writeStatusToUrl(key) {
+function writeUrlParam(name, value) {
   if (typeof window === 'undefined') return;
   const url = new URL(window.location.href);
-  if (key === 'all') url.searchParams.delete('status');
-  else url.searchParams.set('status', key);
+  if (value == null) url.searchParams.delete(name);
+  else url.searchParams.set(name, value);
   if (url.href !== window.location.href) {
     window.history.replaceState(window.history.state, '', url);
   }
 }
+
+function writeStatusToUrl(key) {
+  writeUrlParam('status', key === 'all' ? null : key);
+}
+
+function readMineFromUrl() {
+  if (typeof window === 'undefined') return false;
+  return new URLSearchParams(window.location.search).get('mine') === '1';
+}
+
+// Status values the bulk action can set (the server checks each change)
+const BULK_STATUSES = [
+  { value: 'Open', label: 'Open' },
+  { value: 'In Progress', label: 'In progress' },
+  { value: 'In Review', label: 'In review' },
+  { value: 'Resolved', label: 'Resolved' },
+];
 
 /** Re-render every minute so "10 min ago" stays true. */
 function useNow(intervalMs = 60000) {
@@ -145,6 +164,126 @@ function TradeStamp({ trade }) {
   );
 }
 
+/**
+ * Actions for the selected rows: change status, assign, export. Each action
+ * reports through the app toast; the selection stays so it can be undone.
+ */
+function BulkBar({ selectedIds, project, onBulkUpdateStatus, onBulkAssign, canExport, onClear }) {
+  const count = selectedIds.length;
+  const [status, setStatus] = useState('');
+  const [partners, setPartners] = useState(null);
+  const [partnerId, setPartnerId] = useState('');
+  const [busy, setBusy] = useState(null); // 'status' | 'assign' | export format
+  const [error, setError] = useState('');
+
+  const loadPartners = () => {
+    if (partners) return;
+    setPartners([]);
+    fetchAssignablePartners(api)
+      .then((list) => setPartners(Array.isArray(list) ? list : []))
+      .catch(() => setError('Couldn’t load the people you can assign to.'));
+  };
+
+  const run = async (kind, action) => {
+    setBusy(kind);
+    setError('');
+    try {
+      await action();
+    } catch (err) {
+      setError(err?.message || 'That didn’t work. Try again.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const applyStatus = (e) => {
+    e.preventDefault();
+    if (!status) return;
+    run('status', async () => {
+      await onBulkUpdateStatus(selectedIds, status);
+      setStatus('');
+    });
+  };
+
+  const applyAssign = (e) => {
+    e.preventDefault();
+    if (!partnerId) return;
+    const partner = partnerId === 'none' ? null : (partners || []).find((p) => p.id === partnerId);
+    if (partnerId !== 'none' && !partner) return;
+    const label = partner ? (partner.name || partner.company) : 'nobody';
+    run('assign', async () => {
+      await onBulkAssign(selectedIds, assignmentPayload(partner), label);
+      setPartnerId('');
+    });
+  };
+
+  const exportSelected = (format) => run(format, () => api.exportProjectDeliverable({
+    projectId: project?.id,
+    projectCode: project?.code || 'PRJ',
+    format,
+    pinIds: selectedIds,
+  }));
+
+  return (
+    <div className="bulk-bar" role="region" aria-label="Actions for selected items">
+      <span className="bulk-bar__count" aria-live="polite">
+        <strong>{count}</strong> selected
+      </span>
+
+      {onBulkUpdateStatus && (
+        <form className="bulk-bar__group" onSubmit={applyStatus}>
+          <Select aria-label="New status for the selected items" value={status} onChange={(e) => setStatus(e.target.value)} disabled={busy != null}>
+            <option value="">Change status…</option>
+            {BULK_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+          </Select>
+          <Button type="submit" size="sm" variant="primary" disabled={!status || busy != null}>
+            {busy === 'status' ? 'Changing…' : 'Apply'}
+          </Button>
+        </form>
+      )}
+
+      {onBulkAssign && (
+        <form className="bulk-bar__group" onSubmit={applyAssign}>
+          <Select
+            aria-label="Assign the selected items to"
+            value={partnerId}
+            onFocus={loadPartners}
+            onPointerDown={loadPartners}
+            onChange={(e) => setPartnerId(e.target.value)}
+            disabled={busy != null}
+          >
+            <option value="">{partners && partners.length === 0 && !error ? 'Loading people…' : 'Assign to…'}</option>
+            {(partners || []).map((p) => (
+              <option key={p.id} value={p.id}>{p.name ? `${p.name}${p.company ? ` (${p.company})` : ''}` : p.company}</option>
+            ))}
+            <option value="none">Nobody (unassign)</option>
+          </Select>
+          <Button type="submit" size="sm" variant="primary" disabled={!partnerId || busy != null}>
+            {busy === 'assign' ? 'Assigning…' : 'Assign'}
+          </Button>
+        </form>
+      )}
+
+      {canExport && (
+        <div className="bulk-bar__group" role="group" aria-label="Export the selected items">
+          <Button size="sm" icon={busy === 'punch-report' ? <Loader2 size={14} className="punch-export-spinner" aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />} disabled={busy != null} onClick={() => exportSelected('punch-report')}>
+            PDF report
+          </Button>
+          <Button size="sm" icon={busy === 'excel' ? <Loader2 size={14} className="punch-export-spinner" aria-hidden="true" /> : <FileSpreadsheet size={14} aria-hidden="true" />} disabled={busy != null} onClick={() => exportSelected('excel')}>
+            Excel
+          </Button>
+        </div>
+      )}
+
+      <Button size="sm" variant="ghost" className="bulk-bar__clear" icon={<X size={14} aria-hidden="true" />} onClick={onClear}>
+        Clear selection
+      </Button>
+
+      {error && <p className="bulk-bar__error" role="alert">{error}</p>}
+    </div>
+  );
+}
+
 export default function Dashboard({
   project,
   punchItems = [],
@@ -155,6 +294,8 @@ export default function Dashboard({
   onExportProject,
   onSelectPunch,
   onApprovePunch,
+  onBulkUpdateStatus,
+  onBulkAssign,
   onSignIn,
   currentUser,
   selectedBuilding,
@@ -176,10 +317,18 @@ export default function Dashboard({
     setFilterState(key);
     writeStatusToUrl(key);
   }, []);
+  const [mineOnly, setMineState] = useState(readMineFromUrl);
+  const setMineOnly = useCallback((on) => {
+    setMineState(on);
+    writeUrlParam('mine', on ? '1' : null);
+  }, []);
 
   // Back / forward keeps the list in step with the URL
   useEffect(() => {
-    const onPop = () => setFilterState(readStatusFromUrl());
+    const onPop = () => {
+      setFilterState(readStatusFromUrl());
+      setMineState(readMineFromUrl());
+    };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -266,6 +415,7 @@ export default function Dashboard({
     return punchItems
       .filter((item) => {
         if (filter === 'critical' ? !isCritical(item) : filter !== 'all' && statusKey(item.status) !== filter) return false;
+        if (mineOnly && !isAssignedToUser(item, currentUser)) return false;
         if (!q) return true;
         const a = resolvePinAssignee(item);
         return [
@@ -303,7 +453,35 @@ export default function Dashboard({
         if (valA > valB) return sortDirection === 'asc' ? 1 : -1;
         return 0;
       });
-  }, [punchItems, filter, searchQuery, sortField, sortDirection]);
+  }, [punchItems, filter, mineOnly, currentUser, searchQuery, sortField, sortDirection]);
+
+  // ── Assigned to me ─────────────────────────────────────────────────────
+  const showMineFilter = Boolean(currentUser && !currentUser.isDemo);
+  const mineCount = useMemo(
+    () => (showMineFilter ? punchItems.filter((p) => isAssignedToUser(p, currentUser)).length : 0),
+    [showMineFilter, punchItems, currentUser]
+  );
+
+  // ── Selection for bulk actions ─────────────────────────────────────────
+  const canSelect = Boolean(onBulkUpdateStatus || onBulkAssign || onExportProject);
+  const [selected, setSelected] = useState(() => new Set());
+  // Only items still in the list stay selected when filters change
+  useEffect(() => {
+    setSelected((prev) => {
+      if (prev.size === 0) return prev;
+      const visible = new Set(filteredPunches.map((p) => p.id));
+      const next = new Set([...prev].filter((id) => visible.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [filteredPunches]);
+  const allShownSelected = filteredPunches.length > 0 && filteredPunches.every((p) => selected.has(p.id));
+  const someShownSelected = !allShownSelected && filteredPunches.some((p) => selected.has(p.id));
+  const toggleSelected = (id) => setSelected((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const toggleAllShown = () => setSelected(allShownSelected ? new Set() : new Set(filteredPunches.map((p) => p.id)));
 
   const handleSort = (field) => {
     if (sortField === field) setSortDirection((d) => (d === 'asc' ? 'desc' : 'asc'));
@@ -335,17 +513,7 @@ export default function Dashboard({
   const needsYou = useMemo(() => {
     if (canApprove) return punchItems.filter((p) => statusKey(p.status) === 'review');
     if (!currentUser) return [];
-    const myId = currentUser.id != null ? String(currentUser.id) : null;
-    const myName = String(currentUser.name || '').trim().toLowerCase();
-    const myCompany = String(currentUser.company || '').trim().toLowerCase();
-    return punchItems.filter((p) => {
-      if (isClosed(p) || statusKey(p.status) === 'review') return false;
-      const ids = [p.assigned_to, p.assigned_to_id, p.assignee_id].filter((v) => v != null).map(String);
-      if (myId && ids.includes(myId)) return true;
-      const a = resolvePinAssignee(p);
-      if (myName && a.personName.toLowerCase() === myName) return true;
-      return Boolean(myCompany) && !a.personName && a.companyName.toLowerCase() === myCompany;
-    });
+    return punchItems.filter((p) => !isClosed(p) && statusKey(p.status) !== 'review' && isAssignedToUser(p, currentUser));
   }, [canApprove, punchItems, currentUser]);
 
   const showInList = (key) => {
@@ -401,8 +569,10 @@ export default function Dashboard({
     </ol>
   );
 
-  const hasFilters = Boolean(searchQuery) || filter !== 'all';
-  const colCount = onExportProject ? 8 : 7;
+  const hasFilters = Boolean(searchQuery) || filter !== 'all' || mineOnly;
+  const colCount = 7 + (onExportProject ? 1 : 0) + (canSelect ? 1 : 0);
+  const showAll = () => { setSearchQuery(''); setFilter('all'); setMineOnly(false); };
+  const listTitle = `${filter === 'all' ? 'All items' : FILTER_LABEL[filter]}${mineOnly ? ' assigned to you' : ''}`;
 
   return (
     <div className="dashboard-container">
@@ -504,14 +674,14 @@ export default function Dashboard({
             <div className="dashboard-list__toolbar">
               <div>
                 <h2 id="dashboard-list-title" className="dashboard-list__title">
-                  {filter === 'all' ? 'All items' : FILTER_LABEL[filter]}
+                  {listTitle}
                 </h2>
                 <p className="dashboard-list__sub" aria-live="polite">
                   {filteredPunches.length} {filteredPunches.length === 1 ? 'item' : 'items'}
                   {hasFilters && (
                     <>
                       {' · '}
-                      <button type="button" className="dashboard-link" onClick={() => { setSearchQuery(''); setFilter('all'); }}>
+                      <button type="button" className="dashboard-link" onClick={showAll}>
                         Show all
                       </button>
                     </>
@@ -527,12 +697,50 @@ export default function Dashboard({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 aria-label="Filter punch list"
               />
+              {showMineFilter && (
+                <Button
+                  size="sm"
+                  variant={mineOnly ? 'dark' : 'secondary'}
+                  className="dashboard-mine"
+                  icon={<UserCheck size={14} aria-hidden="true" />}
+                  aria-pressed={mineOnly}
+                  onClick={() => setMineOnly(!mineOnly)}
+                >
+                  Assigned to me ({mineCount})
+                </Button>
+              )}
             </div>
+
+            {canSelect && selected.size > 0 && (
+              <BulkBar
+                selectedIds={[...selected]}
+                project={project}
+                onBulkUpdateStatus={onBulkUpdateStatus}
+                onBulkAssign={onBulkAssign}
+                canExport={Boolean(onExportProject)}
+                onClear={() => setSelected(new Set())}
+              />
+            )}
 
             <div className="dashboard-table-scroll">
               <table className="ui-table dashboard-table">
                 <thead>
                   <tr>
+                    {canSelect && (
+                      <th className="col-select" scope="col">
+                        <label className="dashboard-check-hit">
+                        <input
+                          type="checkbox"
+                          className="dashboard-check"
+                          aria-label="Select all shown items"
+                          checked={allShownSelected}
+                          ref={(el) => { if (el) el.indeterminate = someShownSelected; }}
+                          onChange={toggleAllShown}
+                          disabled={filteredPunches.length === 0}
+                        />
+                        </label>
+                      </th>
+                    )}
                     {sortHeader('id', 'No.', 'col-id')}
                     {sortHeader('trade', 'Trade', 'col-trade')}
                     {sortHeader('title', 'Issue and location', 'col-issue')}
@@ -554,7 +762,7 @@ export default function Dashboard({
                     return (
                       <tr
                         key={punch.id}
-                        className={isCritical(punch) ? 'is-danger' : undefined}
+                        className={[isCritical(punch) && 'is-danger', selected.has(punch.id) && 'is-selected'].filter(Boolean).join(' ') || undefined}
                         onClick={() => onSelectPunch && onSelectPunch(punch)}
                         tabIndex={onSelectPunch ? 0 : undefined}
                         onKeyDown={(e) => {
@@ -564,6 +772,19 @@ export default function Dashboard({
                           }
                         }}
                       >
+                        {canSelect && (
+                          <td className="col-select" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                            <label className="dashboard-check-hit">
+                              <input
+                                type="checkbox"
+                                className="dashboard-check"
+                                aria-label={`Select ${idLabel}`}
+                                checked={selected.has(punch.id)}
+                                onChange={() => toggleSelected(punch.id)}
+                              />
+                            </label>
+                          </td>
+                        )}
                         <td className="col-id"><span className="dashboard-num">{idLabel}</span></td>
                         <td className="col-trade"><TradeStamp trade={tr} /></td>
                         <td className="col-issue">
@@ -634,7 +855,7 @@ export default function Dashboard({
                           icon={ClipboardList}
                           title={punchItems.length === 0 ? 'No punch items yet' : 'Nothing matches'}
                           action={hasFilters ? (
-                            <Button size="sm" icon={<RotateCcw size={14} aria-hidden="true" />} onClick={() => { setSearchQuery(''); setFilter('all'); }}>
+                            <Button size="sm" icon={<RotateCcw size={14} aria-hidden="true" />} onClick={showAll}>
                               Show all items
                             </Button>
                           ) : null}
@@ -643,7 +864,9 @@ export default function Dashboard({
                             ? 'Open a blueprint and tap the sheet to drop the first pin.'
                             : searchQuery
                               ? `No items match “${searchQuery}”${filter !== 'all' ? ` in ${FILTER_LABEL[filter].toLowerCase()}` : ''}.`
-                              : `No items are ${FILTER_LABEL[filter].toLowerCase()} right now.`}
+                              : mineOnly && filter === 'all'
+                                ? 'Nothing is assigned to you right now.'
+                                : `No items${mineOnly ? ' assigned to you' : ''} are ${FILTER_LABEL[filter].toLowerCase()} right now.`}
                         </EmptyState>
                       </td>
                     </tr>
