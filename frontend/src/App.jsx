@@ -605,7 +605,7 @@ export default function App() {
   };
 
   /**
-   * The one way to open the New punch form. Rail, mobile and dashboard buttons pass
+   * The one way to open the New punch form. The rail and the small-screen floating button pass
    * nothing and the form starts on the location; the viewer passes the sheet and the
    * spot it was given, and the form starts on the details.
    */
@@ -780,7 +780,7 @@ export default function App() {
               auditLogs={isDemoMode ? [] : auditLogs}
               onClearLogs={isDemoMode ? undefined : handleClearLogs}
               onOpenBlueprint={isDemoMode ? undefined : () => setActiveModule('blueprints')}
-              onNewPunch={canDropPins ? () => startPunch({ source: 'dashboard' }) : undefined}
+              canCreatePunch={canDropPins}
               onUploadBlueprint={canManageBlueprints ? () => handleOpenUploadBlueprint('new') : undefined}
               onExportProject={isDemoMode ? undefined : (canExportProject ? () => setIsExportModalOpen(true) : undefined)}
               onSelectPunch={isDemoMode ? undefined : handleSelectPunchFromAnywhere}
