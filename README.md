@@ -6,13 +6,27 @@ It works on tablets in the field and on laptops in the site office. Built for CM
 
 Live site: [punchlistproumbc.vercel.app](https://punchlistproumbc.vercel.app)
 
-| Landing page | Dashboard |
+| Dashboard | Drawing viewer |
 | :---: | :---: |
-| ![Landing page](assets/screenshots/landing.png) | ![Dashboard](assets/screenshots/dashboard.png) |
+| ![Dashboard with the punch list, status counts, sign-off queue and recent activity](assets/screenshots/dashboard.png) | ![Floor plan with numbered pins, each tagged with its trade](assets/screenshots/blueprints.png) |
 
-| Blueprint viewer | Photos |
+| New punch item | Item details |
 | :---: | :---: |
-| ![Blueprint viewer with pins](assets/screenshots/blueprints.png) | ![Photos page](assets/screenshots/photos.png) |
+| ![New punch form: the drawing on the left with the pin placed, details on the right](assets/screenshots/new-punch.png) | ![Details panel for item 101 with its photo, history and actions](assets/screenshots/pin-details.png) |
+
+| Photos | Documents |
+| :---: | :---: |
+| ![Photos page grouped by issue, progress and completion](assets/screenshots/photos.png) | ![Documents page with specs, RFIs, submittals and drawing sets](assets/screenshots/documents.png) |
+
+| Team | Dark mode |
+| :---: | :---: |
+| ![Team page with roles, statuses and a pending approval](assets/screenshots/team.png) | ![Drawing viewer in dark mode; the drawing stays on white paper](assets/screenshots/dark-mode.png) |
+
+| Landing page | Phone |
+| :---: | :---: |
+| ![Public landing page with a sample drawing](assets/screenshots/landing.png) | <img src="assets/screenshots/phone.png" alt="Dashboard on a phone with the bottom tabs and the New punch button" width="260"> |
+
+The screenshots use made-up sample data (people, companies and photos), not a real project.
 
 ## Contents
 
@@ -22,6 +36,7 @@ Live site: [punchlistproumbc.vercel.app](https://punchlistproumbc.vercel.app)
 - [Punch item status](#punch-item-status)
 - [Run it locally](#run-it-locally)
 - [Configuration](#configuration)
+- [Database and migrations](#database-and-migrations)
 - [Tests and quality checks](#tests-and-quality-checks)
 - [Deploying to Vercel](#deploying-to-vercel)
 - [Security notes](#security-notes)
@@ -30,14 +45,17 @@ Live site: [punchlistproumbc.vercel.app](https://punchlistproumbc.vercel.app)
 
 ## What it does
 
-- **Pins on real drawings.** Upload PDF or image floor plans per building and floor. Pins are stored as percentages of the sheet (0–100), so they stay on the same spot at any zoom or screen size, and they keep a constant on-screen size so they stay easy to tap.
+- **Pins on real drawings.** Upload PDF or image floor plans per building and floor. Pins are stored as percentages of the sheet (0–100), so they stay on the same spot at any zoom or screen size, and they keep a constant on-screen size so they stay easy to tap. Zoom follows the trackpad or mouse wheel smoothly, stops at a limit, and each sheet remembers where you left it. A *Darker lines* option helps with faint engineering PDFs.
+- **One way to create an item.** Every *New punch* button (the dashboard, the sidebar, the round button on phones, or *New punch here* in the viewer) opens the same form. On a laptop the drawing and the details sit side by side; on a phone it is two steps, location then details. The pin can also be placed and moved with the keyboard.
 - **Trade stamps.** Each pin carries a two-letter trade code (MP, AC, EL, FP, ST, GL, DW, FL), a priority, an assignee and a due date. Nearby pins group into a numbered cluster.
-- **Photos.** Attach issue, progress and completion photos to an item. Photos are compressed in the browser before upload and show up on the Photos page with their building, floor and grid location.
-- **Dashboard.** A status strip, a list of items waiting on you, and recent activity grouped by day.
-- **Documents.** Specs, RFIs, submittals and drawing sets per project.
+- **Photos.** Attach issue, progress and completion photos to an item, or take one with the camera on a phone or tablet. Photos are compressed in the browser before upload and show up on the Photos page with their building, floor and grid location, with before and after side by side.
+- **Dashboard.** Status counts, the full punch list with sorting and filters, *Assigned to me*, items waiting for your sign-off and recent activity. Select several items to change their status, assign them or export just those. *Mark resolved* can be undone for a few seconds.
+- **Documents.** Specs, RFIs, submittals, closeout files and drawing sets per project.
 - **Team.** Admins invite people by link, approve or reject requests, suspend accounts and assign projects.
-- **Exports.** PDF punch lists with the floor plan and pins drawn in, and Excel workbooks, for one floor or all floors.
-- **Live updates and offline use.** Changes reach other open sessions over Socket.IO when the backend runs as a long-lived server (not on Vercel). Pins created offline are queued in IndexedDB and sent when the connection returns.
+- **Exports.** PDF punch reports with a summary page, each floor plan with its pins, and a card per item with its photos and history; Excel workbooks too, for one floor, all floors or selected items.
+- **Light and dark.** The app follows the device's setting, or you can pick light or dark in Settings. Drawings always stay on white paper.
+- **Live updates and offline use.** Changes reach other open sessions over Socket.IO when the backend runs as a long-lived server (not on Vercel). Pins created offline are queued in IndexedDB, per user, and sent when the connection returns; the sync badge shows what is waiting.
+- **Built for the field.** Every page is checked for keyboard use and screen readers (focus stays inside dialogs, notifications are announced), touch targets are at least 44 px, and text meets WCAG AA contrast in both themes. If one page fails, the rest of the app keeps working.
 - **Demo mode.** The landing page can open a read-only demo workspace without an account.
 
 ## How it is built
@@ -171,6 +189,20 @@ Backend settings live in `backend/.env` (template: `backend/.env.example`). The 
 
 Frontend settings live in `frontend/.env`: `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the public anon key only). Optional: `VITE_SOCKET_URL` for a separate Socket.IO server, and `VITE_DISABLE_SOCKET=true` to turn live updates off.
 
+## Database and migrations
+
+Production runs on PostgreSQL (Supabase). The schema is owned by the numbered SQL files in `backend/migrations/sql/`: `000_baseline_schema.sql` builds a new database in one step, and each later file changes it. Applied files are recorded in the `schema_migrations` table, so each runs once.
+
+Apply pending migrations to the database in `DATABASE_URL`:
+
+```powershell
+cd backend; .\venv\Scripts\python.exe -m migrations.runner
+```
+
+- On startup, an empty Postgres database is built from the migrations automatically. An existing one is never changed on startup: the backend logs a warning naming any migrations that are not applied yet.
+- Local SQLite (no `DATABASE_URL`) builds its schema on startup and does not use the runner.
+- To change the schema, add the next numbered file and update the baseline. `DATABASE_PLAN.md` describes how the tables link to each other and the rules every change follows.
+
 ## Tests and quality checks
 
 Backend (pytest, uses a throwaway SQLite database):
@@ -187,7 +219,7 @@ Frontend unit tests (Vitest and React Testing Library; every page also gets an a
 cd frontend; npm test
 ```
 
-Browser checks (Playwright, using your installed Chrome). They build the app, load each main page with fake API data at phone, tablet and desktop widths, compare screenshots with the saved ones in `frontend/e2e/screenshots/`, and run axe including color contrast:
+Browser checks (Playwright, using your installed Chrome). They build the app, load each main page with fake API data at phone, tablet and desktop widths, compare screenshots with the saved ones in `frontend/e2e/screenshots/`, and run axe including color contrast. The same pages and the New punch form are also checked in dark mode, and other checks cover scrolling, the New punch flow, zoom and the theme switch:
 
 ```powershell
 cd frontend; npm run test:e2e
@@ -232,10 +264,15 @@ backend/app/
   routers/                auth, pins, sheets, documents, team, users, projects, reports, sync, ...
   services/               Export (PDF/Excel), storage, signed file links, image processing
 backend/tests/            pytest suites
+backend/migrations/       SQL migrations (sql/) and the runner that applies them
 frontend/src/
-  components/             Pages and dialogs (Dashboard, BlueprintViewer, TeamPage, ...)
-  ui/                     Shared components (Button, Dialog, Chip, Field, ...)
-  hooks/, utils/          Focus trapping, pinch zoom, pin clustering, formatting
+  App.jsx                 Page layout, project and sheet state, address sync
+  app/                    Session, permissions, punch actions, live updates, offline sync, routes
+  components/             Pages and dialogs (Dashboard, BlueprintViewer, NewPunchModal, TeamPage, ...)
+  components/viewer/      Pin layer, sheet picker and viewer toolbars
+  ui/                     Shared components (Button, Dialog, Chip, Field, Toast, ...)
+  hooks/, utils/          Pan and zoom, focus trapping, pin clustering, theme, formatting
+  styles/theme.css        Design tokens for the light and dark themes
   services/api.js         REST client, offline queue
   data/rbac.js            Role and capability definitions
   __tests__/              Vitest suites
@@ -247,6 +284,9 @@ documents/                Course deliverables: SRS, design document, sprint repo
 ## More documentation
 
 - `docs/`: architecture, API, authentication, database, setup and testing notes.
+- `DATABASE_PLAN.md`: how the tables connect, and the phased schema clean-up.
+- `PUNCH_CREATE_PLAN.md`: the plan behind the New punch form, zoom and scrolling fixes.
+- `Report.md`: load test and secret-scan results.
 - `SRS_PunchListPro.md`: software requirements specification.
 - `PRODUCT.md`: product brief.
 - `diagrams.md`: system diagrams.
