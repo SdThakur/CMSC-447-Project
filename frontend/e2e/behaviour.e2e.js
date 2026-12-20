@@ -62,6 +62,19 @@ test.describe('New punch on small screens', () => {
     await expect(page.locator('.mobile-new-punch')).toBeHidden();
     await expect(page.locator('.desktop-rail').getByLabel('New punch item')).toBeVisible();
   });
+
+  // Exactly one New punch button at every width, on either side of the 820px switch
+  for (const width of [375, 820, 821, 1024, 1440]) {
+    test(`exactly one New punch button shows at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await open(page, '/dashboard', 'main');
+      const count = await page.locator(':is(button, a):visible').evaluateAll((els) => els.filter((el) => {
+        const name = (el.getAttribute('aria-label') || el.textContent || '').trim();
+        return name === 'New punch item' || name === 'New punch';
+      }).length);
+      expect(count).toBe(1);
+    });
+  }
 });
 
 test.describe('viewer zoom', () => {
