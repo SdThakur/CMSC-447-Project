@@ -6,7 +6,15 @@
    src/__tests__/themeContrast.test.js — add new text/background pairs there.
    ========================================================================== */
 
-:root {
+/* The drawing and everything on it (pins, title block) keep the light set
+   in both themes: it is printed paper, read the same way at night. */
+:root,
+.on-paper,
+.pin-layer,
+.sheet-picker__sheet,
+.sheet-picker__pin {
+  color-scheme: light;
+
   /* ── Core palette ─────────────────────────────────────────────────────── */
   --vellum: #F2F4F3;             /* App ground: cool tracing-paper grey */
   --vellum-deep: #E4E8E6;        /* Drawing canvas surround */
@@ -38,6 +46,27 @@
   --redline-tint-hover: #FAD7DD;
   --row-hold: #FFFBEF;           /* Table row needing attention */
   --row-danger: #FEF6F7;         /* Table row that is blocked */
+
+  /* ── Fills: keep their colour in both themes; white text sits on them.
+     Use these for background/fill; the plain names above are for text and
+     lines, and get lighter in dark mode. ─────────────────────────────── */
+  --graphite-fill: #22282B;      /* Rail, toasts, dark buttons and badges */
+  --ink-fill: #22282B;
+  --redline-fill: #C4122F;
+  --crimson-fill: #C4122F;
+  --blueline-fill: #1D5FA6;
+  --go-fill: #17703A;
+  --hold-fill: #8A5A00;
+  --danger-fill: #B91C1C;
+  --hivis-ink-fill: #B34A00;
+  --amber-fill: #B34A00;
+  --on-hivis: #22282B;           /* Text on hi-vis orange, in both themes */
+  --canvas-dot: #D6D1C4;         /* Dot grid around the drawing */
+  --muted-fill: #5F676B;         /* Grey badges and closed pins with white text */
+  --amber-soft: #FDE68A;         /* New punch button, initials avatars */
+  --amber-soft-hover: #FCD34D;
+  --amber-soft-tint: #FFFBEB;
+  --paper: #FFFFFF;              /* The drawing's paper: stays white in dark mode */
 
   /* ── Legacy names, mapped onto the palette above (migrate in D1) ──────── */
   --bg: var(--vellum);
@@ -209,6 +238,82 @@
   --ease-drawer: 300ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* ==========================================================================
+   Dark theme ("Night set"): the same drawing set read under a work light.
+   Set by data-theme="dark" on <html> (index.html picks it before first paint
+   from the saved choice or the device setting). Fills above stay put; text,
+   lines, surfaces and tints are redefined. Drawings stay on white paper.
+   Pairs are checked in src/__tests__/themeContrast.test.js.
+   ========================================================================== */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --vellum: #15191B;
+  --vellum-deep: #0E1113;
+  --sheet: #1D2225;
+  --graphite: #E8ECEA;
+  --graphite-80: #CDD3D1;
+  --graphite-60: #AEB7B4;
+  --graphite-45: #95A09C;
+  --graphite-14: #3A4245;
+  --graphite-08: #2A3033;
+  --hivis-ink: #FF9A5E;
+  --hivis-ink-hover: #FFB585;
+  --hivis-tint: #3A2618;
+  --redline: #FF8593;
+  --redline-tint: #3D1C22;
+  --blueline: #84B6EE;
+  --blueline-tint: #1A2C40;
+  --go: #74D394;
+  --go-tint: #173322;
+  --hold: #F2BE5C;
+  --hold-tint: #362B13;
+  --go-tint-hover: #1E4029;
+  --redline-tint-hover: #4A222A;
+  --row-hold: #2A2416;
+  --row-danger: #2D1B1F;
+  --amber-soft: #4A3716;
+  --canvas-dot: #2E3538;
+  --amber-soft-hover: #5C4519;
+  --amber-soft-tint: #2E2512;
+
+  --crimson-border: #7A2E3A;
+  --surface-muted: #1A1F22;
+  --surface-hover: #283034;
+  --text-on-dark-muted: #AEB6B9;
+
+  --success-border: #2F6B46;
+  --info-border: #2E5079;
+  --warning-border: #6F5622;
+  --danger: #FF8A8A;
+  --danger-bg: #3B1818;
+  --danger-border: #7A2F2F;
+
+  --trade-mp-bg: #10293A;
+  --trade-ac-bg: #1E2148;
+  --trade-el-bg: #33280F;
+  --trade-fp-bg: #3B1818;
+  --trade-st-bg: #2A1F45;
+  --trade-gl-bg: #0F2F2B;
+  --trade-dw-bg: #3A2213;
+  --trade-fl-bg: #15301F;
+
+  --status-open: #7CC4F0;
+  --status-open-bg: #10293A;
+  --status-review: #C7AEFF;
+  --status-review-bg: #2A1F45;
+  --status-resolved: #74D394;
+  --status-resolved-bg: #173322;
+
+  --elev-flat: 0 0 0 1px var(--graphite-14);
+  --elev-raised: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 16px rgba(0, 0, 0, 0.35);
+  --elev-overlay: 0 12px 40px rgba(0, 0, 0, 0.55);
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -2px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.45), 0 4px 6px -4px rgba(0, 0, 0, 0.3);
+  --shadow-glass: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
 /* Base Reset */
 *, *::before, *::after {
   box-sizing: border-box;
@@ -349,7 +454,7 @@ button:disabled {
 /* Type 1: Primary Button */
 .btn-primary {
   background-color: var(--hivis);
-  color: var(--graphite);
+  color: var(--on-hivis);
   border-color: rgba(34, 40, 43, 0.18);
   font-weight: 650;
   box-shadow: 0 1px 2px rgba(34, 40, 43, 0.10);
@@ -365,7 +470,7 @@ button:disabled {
 
 /* Type 2: Secondary Button */
 .btn-secondary {
-  background-color: #FFFFFF;
+  background-color: var(--surface);
   color: var(--ink, var(--graphite));
   border: 1px solid var(--border, var(--graphite-14));
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
@@ -414,12 +519,12 @@ button:disabled {
 
 /* Type 5: Warning Button */
 .btn-warning {
-  background-color: var(--amber);
+  background-color: var(--amber-fill);
   color: #FFFFFF;
   border-color: var(--hivis-ink);
 }
 .btn-warning:hover:not(:disabled) {
-  background-color: var(--hivis-ink);
+  background-color: var(--hivis-ink-fill);
 }
 .btn-warning:active:not(:disabled) {
   transform: scale(0.98);
@@ -501,22 +606,22 @@ button:disabled {
 }
 
 .chip-priority-medium {
-  background: #FEF9C3;
-  color: #854D0E;
+  background: var(--hold-tint);
+  color: var(--hivis-ink);
   border: 1px solid #FDE047;
 }
 
 .chip-priority-low {
-  background: #F4F4F5;
+  background: var(--surface-muted);
   color: var(--graphite-60);
-  border: 1px solid #E4E4E7;
+  border: 1px solid var(--border);
 }
 
 /* Status Chips */
 .chip-status-open {
   background: var(--status-open-bg);
   color: var(--status-open);
-  border: 1px solid #BAE6FD;
+  border: 1px solid var(--info-border);
 }
 
 .chip-status-progress {
@@ -528,13 +633,13 @@ button:disabled {
 .chip-status-review {
   background: var(--status-review-bg);
   color: var(--status-review);
-  border: 1px solid #DDD6FE;
+  border: 1px solid var(--info-border);
 }
 
 .chip-status-resolved {
   background: var(--status-resolved-bg);
   color: var(--status-resolved);
-  border: 1px solid #BBF7D0;
+  border: 1px solid var(--success-border);
 }
 
 /* Trade Stamp Badge */
@@ -680,7 +785,7 @@ button:disabled {
   bottom: 0;
   width: var(--drawer-width);
   max-width: 100vw;
-  background: #FFFFFF;
+  background: var(--surface);
   box-shadow: var(--shadow-drawer);
   z-index: 100;
   display: flex;
@@ -732,7 +837,7 @@ button:disabled {
   padding: 0 14px;
   border-radius: var(--radius-md, 6px);
   border: 1px solid var(--border, var(--graphite-14));
-  background: #FFFFFF;
+  background: var(--surface);
   font-size: 14px;
   font-weight: 500;
   color: var(--text-main, var(--graphite));
@@ -775,7 +880,7 @@ button:disabled {
   padding: 12px 14px;
   border-radius: var(--radius-md, 6px);
   border: 1px solid var(--border, var(--graphite-14));
-  background: #FFFFFF;
+  background: var(--surface);
   font-size: 14px;
   font-weight: 500;
   color: var(--text-main, var(--graphite));
@@ -803,7 +908,7 @@ button:disabled {
   padding: 0 36px 0 14px;
   border-radius: var(--radius-md);
   border: 1.5px solid var(--border);
-  background-color: #FFFFFF;
+  background-color: var(--surface);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2371717A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 12px center;
@@ -818,8 +923,8 @@ button:disabled {
 }
 
 .select-field:hover:not(:disabled) {
-  border-color: #D4CFC4;
-  background-color: #FCFCFA;
+  border-color: var(--border);
+  background-color: var(--surface-muted);
 }
 
 .select-field:focus {
@@ -851,7 +956,7 @@ button:disabled {
   position: absolute;
   cursor: pointer;
   inset: 0;
-  background-color: #E4E4E7;
+  background-color: var(--surface-hover);
   transition: 0.25s;
   border-radius: 26px;
 }
@@ -870,7 +975,7 @@ button:disabled {
 }
 
 .toggle-switch input:checked + .toggle-slider {
-  background-color: var(--amber);
+  background-color: var(--amber-fill);
 }
 
 .toggle-switch input:checked + .toggle-slider:before {
@@ -880,7 +985,7 @@ button:disabled {
 /* Custom Segmented Filter Bar */
 .segmented-control {
   display: inline-flex;
-  background: #ECE7DE;
+  background: var(--surface-hover);
   padding: 3px;
   border-radius: var(--radius-md);
   gap: 2px;
@@ -906,7 +1011,7 @@ button:disabled {
 }
 
 .segmented-item.active {
-  background: #FFFFFF;
+  background: var(--surface);
   color: var(--ink);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
@@ -925,7 +1030,7 @@ button:disabled {
 }
 
 .modal-card {
-  background: #FFFFFF;
+  background: var(--surface);
   border-radius: var(--radius-12, 12px);
   box-shadow: var(--shadow-lg);
   border: 1px solid var(--border, var(--graphite-14));

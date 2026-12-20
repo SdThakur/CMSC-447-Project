@@ -124,7 +124,7 @@ export default function QuickSearchModal({
           gap: 12,
           padding: '16px 20px',
           borderBottom: '1px solid var(--border)',
-          background: '#FFFFFF'
+          background: 'var(--surface)'
         }}>
           <Search size={20} color="var(--amber)" aria-hidden="true" />
           <input
@@ -352,7 +352,7 @@ export default function QuickSearchModal({
           fontSize: 11,
           color: 'var(--text-muted)'
         }}>
-          <div>Press <kbd style={{ padding: '2px 5px', background: '#FFFFFF', border: '1px solid var(--border)', borderRadius: 4, fontFamily: 'var(--font-mono)' }}>ESC</kbd> to close</div>
+          <div>Press <kbd style={{ padding: '2px 5px', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 4, fontFamily: 'var(--font-mono)' }}>ESC</kbd> to close</div>
           <div style={{ display: 'flex', gap: 6 }}>
             <span>PunchList Pro</span>
             <span>•</span>

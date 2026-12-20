@@ -27,7 +27,7 @@
   min-height: 32px;
   padding: 0 12px;
   border-radius: var(--radius-control);
-  background: var(--graphite);
+  background: var(--graphite-fill);
   color: var(--on-dark);
   font-size: var(--text-13);
   font-weight: 600;
@@ -44,7 +44,7 @@
   padding: 1px 7px;
   border-radius: var(--radius-full);
   background: var(--hivis);
-  color: var(--graphite);
+  color: var(--on-hivis);
   font-size: var(--text-12);
   font-weight: 700;
   text-align: center;
@@ -63,7 +63,7 @@
   min-height: 44px;
   padding: 0 6px 0 16px;
   border-radius: var(--radius-full);
-  background: var(--graphite);
+  background: var(--graphite-fill);
   color: var(--on-dark);
   font-size: var(--text-13);
   font-weight: 600;
@@ -103,7 +103,7 @@
 }
 .viewer-tools .ui-icon-btn { color: var(--graphite); }
 .viewer-tools__toggle[aria-pressed='true'] {
-  background: var(--graphite);
+  background: var(--graphite-fill);
   color: var(--on-dark);
 }
 .viewer-tools__toggle[aria-pressed='true']:hover:not(:disabled) {

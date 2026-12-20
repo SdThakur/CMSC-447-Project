@@ -421,7 +421,7 @@
   padding: 2px 8px;
   border-radius: var(--radius-full);
   background: var(--hivis);
-  color: var(--graphite);
+  color: var(--on-hivis);
   font-size: var(--text-12);
   font-weight: 700;
   text-align: center;
