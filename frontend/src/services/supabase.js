@@ -4,7 +4,6 @@
  * Uses the public anon key (safe to ship in the browser).
  * The service role key lives ONLY in the backend .env and is never sent here.
  */
-import { createClient } from '@supabase/supabase-js';
 
 const supabaseUrl  = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnon = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -24,39 +23,124 @@ if (!isSupabaseConfigured) {
   );
 }
 
-export const supabase = isSupabaseConfigured
-  ? createClient(supabaseUrl, supabaseAnon, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: false,
-      },
-    })
-  : {
-      auth: {
-        async getSession() {
-          return { data: { session: null }, error: null };
+// Used when Supabase isn't configured: answers like a signed-out client.
+const notConfigured = {
+  auth: {
+    async getSession() {
+      return { data: { session: null }, error: null };
+    },
+    onAuthStateChange() {
+      return { data: { subscription: { unsubscribe: () => {} } } };
+    },
+    async signInWithPassword() {
+      return {
+        data: { session: null, user: null },
+        error: new Error('Supabase Auth is not configured on this deployment. Use demo/backend credentials instead.'),
+      };
+    },
+    async signInWithOAuth() {
+      return {
+        data: null,
+        error: new Error('Supabase Auth is not configured on this deployment.'),
+      };
+    },
+    async signOut() {
+      return { error: null };
+    },
+  },
+};
+
+// The Supabase library (~220 KB) downloads on first use, not with the first
+// page: the landing page and deployments without Supabase never need it.
+let clientPromise = null;
+// Sign-in listeners registered before the client exists; attached when it loads
+const pendingListeners = new Set();
+
+/** Supabase keeps its session in localStorage as sb-<project>-auth-token. */
+function hasStoredSupabaseSession() {
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith('sb-') && key.endsWith('-auth-token')) return true;
+    }
+  } catch { /* storage blocked: treat as signed out */ }
+  return false;
+}
+
+export function loadSupabaseClient() {
+  if (!isSupabaseConfigured) return Promise.resolve(notConfigured);
+  if (!clientPromise) {
+    clientPromise = import('@supabase/supabase-js')
+      .then(({ createClient }) => {
+        const client = createClient(supabaseUrl, supabaseAnon, {
+          auth: {
+            persistSession: true,
+            autoRefreshToken: true,
+            detectSessionInUrl: false,
+          },
+        });
+        for (const listener of pendingListeners) listener.attach(client);
+        pendingListeners.clear();
+        return client;
+      })
+      .catch((err) => {
+        clientPromise = null; // let the next call try again
+        throw err;
+      });
+  }
+  return clientPromise;
+}
+
+// Nothing to ask Supabase while no Supabase session is saved on this device
+const needsClient = () => isSupabaseConfigured && (clientPromise != null || hasStoredSupabaseSession());
+
+/** Same calls as the Supabase client's auth API, each loading the client first. */
+export const supabase = {
+  auth: {
+    async getSession() {
+      if (!needsClient()) return notConfigured.auth.getSession();
+      return (await loadSupabaseClient()).auth.getSession();
+    },
+    onAuthStateChange(callback) {
+      let subscription = null;
+      let cancelled = false;
+      const listener = {
+        attach(client) {
+          if (cancelled) return;
+          subscription = client.auth.onAuthStateChange(callback)?.data?.subscription || null;
         },
-        onAuthStateChange() {
-          return { data: { subscription: { unsubscribe: () => {} } } };
+      };
+      if (needsClient()) {
+        loadSupabaseClient()
+          .then((client) => listener.attach(client))
+          .catch((err) => console.warn('Could not load Supabase auth:', err));
+      } else if (isSupabaseConfigured) {
+        pendingListeners.add(listener); // attached if someone signs in with Supabase later
+      }
+      return {
+        data: {
+          subscription: {
+            unsubscribe() {
+              cancelled = true;
+              pendingListeners.delete(listener);
+              subscription?.unsubscribe?.();
+            },
+          },
         },
-        async signInWithPassword() {
-          return {
-            data: { session: null, user: null },
-            error: new Error('Supabase Auth is not configured on this deployment. Use demo/backend credentials instead.'),
-          };
-        },
-        async signInWithOAuth() {
-          return {
-            data: null,
-            error: new Error('Supabase Auth is not configured on this deployment.'),
-          };
-        },
-        async signOut() {
-          return { error: null };
-        },
-      },
-    };
+      };
+    },
+    async signInWithPassword(credentials) {
+      return (await loadSupabaseClient()).auth.signInWithPassword(credentials);
+    },
+    async signInWithOAuth(options) {
+      return (await loadSupabaseClient()).auth.signInWithOAuth(options);
+    },
+    async signOut() {
+      if (!needsClient()) return notConfigured.auth.signOut();
+      return (await loadSupabaseClient()).auth.signOut();
+    },
+  },
+};
 
 /**
  * Get the current Supabase access token (Bearer value for API requests).

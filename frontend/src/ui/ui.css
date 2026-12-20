@@ -389,10 +389,14 @@
 
 /* ── Toast ──────────────────────────────────────────────────────────────── */
 .ui-toast {
+  /* Top centre, clear of drawers' close buttons at the right; the text lets
+     clicks through so the toast never blocks what's under it */
   position: fixed;
-  top: 20px;
-  right: 20px;
+  top: calc(16px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
   z-index: var(--z-toast);
+  pointer-events: none;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -410,6 +414,7 @@
 .ui-toast--error { background: var(--danger); }
 /* A follow-up action inside a toast, e.g. "View on drawing" */
 .ui-toast__action {
+  pointer-events: auto;
   min-height: 32px;
   margin-left: 4px;
   padding: 0 10px;
@@ -530,4 +535,34 @@
   .ui-input,
   .ui-select { min-height: 44px; font-size: 16px; }
   .ui-filter__item { min-height: 44px; }
+}
+
+/* Page error recovery (PageBoundary) */
+.page-boundary {
+  display: grid;
+  place-items: center;
+  min-height: 50vh;
+  padding: 24px;
+}
+.page-boundary--full {
+  min-height: 100vh;
+  background: var(--bg);
+}
+.page-boundary__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+.page-boundary__details {
+  margin-top: 8px;
+  font-size: var(--text-13);
+  color: var(--text-muted);
+  text-align: left;
+}
+.page-boundary__details code {
+  display: block;
+  margin-top: 4px;
+  white-space: pre-wrap;
+  word-break: break-word;
 }

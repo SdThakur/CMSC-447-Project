@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback, useRef, Suspense, lazy } from 'react';
-import { Toast } from './ui';
+import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
+import { Toast, PageBoundary } from './ui';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 
 // ── Critical path: load these synchronously (needed for first paint) ────────
 import { api, getSocket } from './services/api';
@@ -9,26 +10,27 @@ import { normalizePin, normalizePinComment, normalizePinHistoryEntry } from './u
 import { buildCompressedPhotoFormData } from './utils/imageCompressor';
 
 // ── Lazy-loaded pages: each becomes its own JS chunk ───────────────────────
-// Chunks only download when the user first visits that section.
-const LoginPage             = lazy(() => import('./components/LoginPage'));
-const AppShell              = lazy(() => import('./components/AppShell'));
-const Dashboard             = lazy(() => import('./components/Dashboard'));
-const BlueprintViewer       = lazy(() => import('./components/BlueprintViewer'));
-const DocumentsPage         = lazy(() => import('./components/DocumentsPage'));
-const PhotosPage            = lazy(() => import('./components/PhotosPage'));
-const TeamPage              = lazy(() => import('./components/TeamPage'));
-const SettingsPage          = lazy(() => import('./components/SettingsPage'));
-const PrivacyPolicy         = lazy(() => import('./components/PrivacyPolicy'));
-const TermsAndConditions    = lazy(() => import('./components/TermsAndConditions'));
-const OnboardingPage        = lazy(() => import('./components/OnboardingPage'));
-const LandingPage           = lazy(() => import('./components/LandingPage'));
+// Chunks only download when the user first visits that section; after a new
+// deploy, a missing chunk reloads the tab once (utils/lazyWithRetry.js).
+const LoginPage             = lazyWithRetry(() => import('./components/LoginPage'));
+const AppShell              = lazyWithRetry(() => import('./components/AppShell'));
+const Dashboard             = lazyWithRetry(() => import('./components/Dashboard'));
+const BlueprintViewer       = lazyWithRetry(() => import('./components/BlueprintViewer'));
+const DocumentsPage         = lazyWithRetry(() => import('./components/DocumentsPage'));
+const PhotosPage            = lazyWithRetry(() => import('./components/PhotosPage'));
+const TeamPage              = lazyWithRetry(() => import('./components/TeamPage'));
+const SettingsPage          = lazyWithRetry(() => import('./components/SettingsPage'));
+const PrivacyPolicy         = lazyWithRetry(() => import('./components/PrivacyPolicy'));
+const TermsAndConditions    = lazyWithRetry(() => import('./components/TermsAndConditions'));
+const OnboardingPage        = lazyWithRetry(() => import('./components/OnboardingPage'));
+const LandingPage           = lazyWithRetry(() => import('./components/LandingPage'));
 
 // ── Lazy-loaded modals: only load when modal opens ──
-const QuickSearchModal      = lazy(() => import('./components/QuickSearchModal'));
-const NewPunchModal         = lazy(() => import('./components/NewPunchModal'));
-const BlueprintUploadModal  = lazy(() => import('./components/BlueprintUploadModal'));
-const ExportModal           = lazy(() => import('./components/ExportModal'));
-const PhotoZoomLightbox     = lazy(() => import('./components/PhotoZoomLightbox'));
+const QuickSearchModal      = lazyWithRetry(() => import('./components/QuickSearchModal'));
+const NewPunchModal         = lazyWithRetry(() => import('./components/NewPunchModal'));
+const BlueprintUploadModal  = lazyWithRetry(() => import('./components/BlueprintUploadModal'));
+const ExportModal           = lazyWithRetry(() => import('./components/ExportModal'));
+const PhotoZoomLightbox     = lazyWithRetry(() => import('./components/PhotoZoomLightbox'));
 
 // ── Lightweight full-screen loader shown while any chunk is downloading ─────
 function PageLoader() {
@@ -73,6 +75,15 @@ const DEMO_USER = {
   isDemo: true,
 };
 
+
+const PAGE_NAMES = {
+  dashboard: 'The dashboard',
+  blueprints: 'The drawing viewer',
+  documents: 'Documents',
+  photos: 'Photos',
+  team: 'Team',
+  settings: 'Settings',
+};
 
 const VALID_WORKSPACE_MODULES = new Set(['dashboard', 'blueprints', 'documents', 'photos', 'team', 'settings']);
 const VALID_PUBLIC_VIEWS = new Set(['landing', 'login', 'demo', 'privacy', 'terms']);
@@ -242,6 +253,9 @@ export default function App() {
   // PUNCH LIST & APP DATA STATE
   // -------------------------------------------------------------
   const [punchItems, setPunchItems] = useState(INITIAL_PUNCH_ITEMS);
+  // Latest list for handlers that run later (an Undo tapped seconds after the change)
+  const punchItemsRef = useRef(punchItems);
+  punchItemsRef.current = punchItems;
   const [projectDocuments, setProjectDocuments] = useState([]);
   const [selectedPinId, setSelectedPinId] = useState(() => parseLocationRoute().pinId);
 
@@ -1150,15 +1164,14 @@ export default function App() {
   });
 
   // Punch actions
-  const handleUpdatePunchStatus = (punchId, newStatus) => {
-    let affectedPunch = null;
-    let previousStatus = null;
+  const handleUpdatePunchStatus = (punchId, newStatus, { offerUndo = true } = {}) => {
+    // Read the item before the optimistic update: a state updater can run later
+    const affectedPunch = punchItemsRef.current.find(p => p.id === punchId) || null;
+    const previousStatus = affectedPunch?.status ?? null;
 
     // Optimistic update
     setPunchItems(prev => prev.map(p => {
       if (p.id !== punchId) return p;
-      affectedPunch = p;
-      previousStatus = p.status;
       return {
         ...p,
         status: newStatus,
@@ -1174,12 +1187,28 @@ export default function App() {
       if (updated && updated.id) {
         setPunchItems(prev => prev.map(p => p.id === punchId ? normalizePin({ ...p, ...updated }) : p));
       }
+      // Resolving is the change people most often make by mistake on a tablet:
+      // offer a one-tap way back once the server has accepted it
+      const resolved = String(newStatus).toLowerCase() === 'resolved';
+      const number = affectedPunch?.item_number;
+      if (offerUndo && resolved && previousStatus && previousStatus !== newStatus) {
+        showAppToast(number != null ? `Punch item #${number} marked resolved.` : 'Punch item marked resolved.', 'success', {
+          label: 'Undo',
+          onClick: () => handleUpdatePunchStatus(punchId, previousStatus, { offerUndo: false }),
+        });
+      } else if (!offerUndo) {
+        // This call is the Undo: name the status the item is back to
+        showAppToast(`Undone. ${number != null ? `Punch item #${number}` : 'The punch item'} is ${String(newStatus).replace(/_/g, ' ').toLowerCase()} again.`);
+      }
     }).catch(err => {
       console.warn('Could not update punch status in DB — rolling back:', err);
       // Roll back the optimistic update so the UI stays consistent with DB
       setPunchItems(prev => prev.map(p =>
-        p.id === punchId ? { ...p, status: previousStatus } : p
+        p.id === punchId ? { ...p, status: previousStatus ?? p.status } : p
       ));
+      showAppToast(err?.message && !/fetch|network/i.test(err.message)
+        ? err.message
+        : 'Couldn’t change the status. Check your connection and try again.', 'error');
     });
 
     addAuditLog({
@@ -1348,6 +1377,108 @@ export default function App() {
     });
     return norm;
   }, [addAuditLog, currentUser, activeProject?.id]);
+
+  // ── Bulk actions from the dashboard selection ─────────────────────────
+  // Every item is sent separately (the server checks each against the user's
+  // role); one toast reports the outcome, with Undo for status changes.
+  const itemCount = (n) => `${n} ${n === 1 ? 'item' : 'items'}`;
+  const firstReason = (failed) => {
+    const msg = failed[0]?.reason?.message || '';
+    return msg && !/fetch|network/i.test(msg) ? msg : 'Check your connection and try again.';
+  };
+
+  const handleBulkUpdateStatus = useCallback(async (ids, newStatus, { restore = null } = {}) => {
+    const before = new Map(punchItemsRef.current.filter(p => ids.includes(p.id)).map(p => [p.id, p.status]));
+    const targetFor = (id) => (restore ? restore.get(id) : newStatus);
+    const order = [...before.keys()].filter(id => targetFor(id) && targetFor(id) !== before.get(id));
+    if (order.length === 0) {
+      showAppToast(restore ? 'Nothing to undo.' : `Already ${String(newStatus).toLowerCase()}.`);
+      return { done: 0, failed: 0 };
+    }
+
+    setPunchItems(prev => prev.map(p => (order.includes(p.id) ? { ...p, status: targetFor(p.id) } : p)));
+    const results = await Promise.allSettled(order.map(id => api.updatePinStatus(id, targetFor(id))));
+    const done = [];
+    const failed = [];
+    results.forEach((res, i) => {
+      if (res.status === 'fulfilled') done.push({ id: order[i], updated: res.value });
+      else failed.push({ id: order[i], reason: res.reason });
+    });
+    setPunchItems(prev => prev.map(p => {
+      const ok = done.find(d => d.id === p.id);
+      if (ok?.updated?.id) return normalizePin({ ...p, ...ok.updated });
+      if (failed.some(f => f.id === p.id)) return { ...p, status: before.get(p.id) };
+      return p;
+    }));
+
+    if (done.length > 0) {
+      addAuditLog({
+        category: 'Status',
+        action: 'Bulk Status Change',
+        details: restore
+          ? `Undid a status change on ${itemCount(done.length)}`
+          : `${itemCount(done.length)} moved to "${newStatus}"`,
+        target: itemCount(done.length),
+        actor: currentUser?.name || 'Field Inspector',
+        role: currentUser?.role || 'Inspector',
+        company: currentUser?.company || '',
+        projectId: activeProject?.id,
+        skipServer: true,
+      });
+    }
+
+    if (failed.length > 0) {
+      showAppToast(
+        `${done.length > 0 ? `${done.length} of ${order.length} changed. ` : ''}${itemCount(failed.length)} couldn’t be changed: ${firstReason(failed)}`,
+        'error'
+      );
+    } else if (restore) {
+      showAppToast(`Undone. ${itemCount(done.length)} back to their previous status.`);
+    } else {
+      const doneIds = new Map(done.map(d => [d.id, before.get(d.id)]));
+      showAppToast(`${itemCount(done.length)} marked ${String(newStatus).toLowerCase()}.`, 'success', {
+        label: 'Undo',
+        onClick: () => handleBulkUpdateStatus([...doneIds.keys()], null, { restore: doneIds }),
+      });
+    }
+    return { done: done.length, failed: failed.length };
+  }, [showAppToast, addAuditLog, currentUser, activeProject?.id]);
+
+  const handleBulkAssign = useCallback(async (ids, payload, label) => {
+    const results = await Promise.allSettled(ids.map(id => api.assignPin(id, payload)));
+    const done = [];
+    const failed = [];
+    results.forEach((res, i) => {
+      if (res.status === 'fulfilled') done.push({ id: ids[i], updated: res.value });
+      else failed.push({ id: ids[i], reason: res.reason });
+    });
+    setPunchItems(prev => prev.map(p => {
+      const ok = done.find(d => d.id === p.id);
+      return ok?.updated ? normalizePin({ ...p, ...normalizePin(ok.updated) }) : p;
+    }));
+    if (done.length > 0) {
+      addAuditLog({
+        category: 'Assignments',
+        action: 'Bulk Reassign',
+        details: `${itemCount(done.length)} assigned to ${label}`,
+        target: itemCount(done.length),
+        actor: currentUser?.name || 'Field Inspector',
+        role: currentUser?.role || 'Inspector',
+        company: currentUser?.company || '',
+        projectId: activeProject?.id,
+        skipServer: true,
+      });
+    }
+    if (failed.length > 0) {
+      showAppToast(
+        `${done.length > 0 ? `${done.length} of ${ids.length} assigned. ` : ''}${itemCount(failed.length)} couldn’t be assigned: ${firstReason(failed)}`,
+        'error'
+      );
+    } else {
+      showAppToast(`${itemCount(done.length)} assigned to ${label}.`);
+    }
+    return { done: done.length, failed: failed.length };
+  }, [showAppToast, addAuditLog, currentUser, activeProject?.id]);
 
   const handleAddNewPunch = async (newPunch) => {
     if (!canDropPins) return;
@@ -1592,6 +1723,8 @@ export default function App() {
         onNewPunch={canDropPins ? () => startPunch({ source: 'shell' }) : undefined}
         onLogout={handleLogout}
       >
+        {/* One page failing shows a retry panel; the menu and other pages keep working */}
+        <PageBoundary name={PAGE_NAMES[activeModule] || 'This page'} resetKey={activeModule}>
         {/* 4.2 Dashboard View (or Basic Overview in Demo Mode) */}
         {activeModule === 'dashboard' && (
           <Suspense fallback={<PageLoader />}>
@@ -1610,6 +1743,8 @@ export default function App() {
               onExportProject={isDemoMode ? undefined : (canExportProject ? () => setIsExportModalOpen(true) : undefined)}
               onSelectPunch={isDemoMode ? undefined : handleSelectPunchFromAnywhere}
               onApprovePunch={canApprovePunches ? handleApprovePunch : undefined}
+              onBulkUpdateStatus={!isDemoMode && hasCapability(currentUser?.role, 'updateWorkStatus') ? handleBulkUpdateStatus : undefined}
+              onBulkAssign={!isDemoMode && hasCapability(currentUser?.role, 'assignPunches') ? handleBulkAssign : undefined}
               onSignIn={isDemoMode ? () => { handleLogout(); setPublicView('login'); } : undefined}
               currentUser={currentUser}
             />
@@ -1751,6 +1886,8 @@ export default function App() {
           </Suspense>
         )}
 
+        </PageBoundary>
+
         {/* Global Quick Search Modal (⌘K) */}
         {isQuickSearchOpen && (
           <Suspense fallback={null}>
@@ -1838,7 +1975,7 @@ export default function App() {
                 <button
                   type="button"
                   className="ui-toast__action"
-                  onClick={() => { appToast.action.onClick(); setAppToast(null); }}
+                  onClick={() => { const { onClick } = appToast.action; setAppToast(null); onClick(); }}
                 >
                   {appToast.action.label}
                 </button>
