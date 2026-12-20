@@ -326,6 +326,12 @@
 
 .np-photo { display: flex; flex-direction: column; }
 
+.np-photo__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .np-photo__add {
   display: inline-flex;
   align-items: center;

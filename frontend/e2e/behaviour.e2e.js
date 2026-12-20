@@ -292,3 +292,47 @@ test('creating a punch item saves the spot, confirms, and offers View on drawing
   await toast.getByRole('button', { name: 'View on drawing' }).click();
   await expect(page).toHaveURL(/blueprints/);
 });
+
+test.describe('dashboard bulk actions', () => {
+  test('select two items, mark them resolved, then Undo puts them back', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const statusCalls = [];
+    page.on('request', (req) => {
+      const m = new URL(req.url()).pathname.match(/^\/api\/pins\/([^/]+)\/status$/);
+      if (m && req.method() === 'PATCH') statusCalls.push([m[1], req.postDataJSON().status]);
+    });
+    await open(page, '/dashboard', '.dashboard-table');
+
+    const row = (n) => page.getByRole('row').filter({ hasText: `#${n}` });
+    await page.getByRole('checkbox', { name: 'Select #101' }).check();
+    await page.getByRole('checkbox', { name: 'Select #102' }).check();
+    const bar = page.getByRole('region', { name: 'Actions for selected items' });
+    await expect(bar).toContainText('2 selected');
+
+    await bar.getByRole('combobox', { name: 'New status for the selected items' }).selectOption('Resolved');
+    await bar.getByRole('button', { name: 'Apply' }).click();
+
+    await expect(page.getByText('2 items marked resolved.')).toBeVisible();
+    await expect(row(101)).toContainText('Resolved');
+    await expect(row(102)).toContainText('Resolved');
+    expect(statusCalls).toEqual(expect.arrayContaining([['pin-e2e-101', 'Resolved'], ['pin-e2e-102', 'Resolved']]));
+
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByText('Undone. 2 items back to their previous status.')).toBeVisible();
+    await expect(row(101)).not.toContainText('Resolved');
+    expect(statusCalls).toHaveLength(4);
+  });
+});
+
+test('Mark resolved in the pin panel offers Undo, which reopens the item', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, '/blueprints?sheet=sht-e2e-1', '.sheet-pin');
+  await page.locator('.sheet-pin[title^="#101"]').click();
+  await page.getByRole('button', { name: 'Mark resolved' }).click();
+
+  const toast = page.locator('.ui-toast');
+  await expect(toast).toContainText('Punch item #101 marked resolved.');
+  await toast.getByRole('button', { name: 'Undo' }).click();
+  await expect(toast).toContainText('Undone. Punch item #101 is open again.');
+  await expect(page.getByRole('button', { name: 'Mark resolved' })).toBeVisible();
+});

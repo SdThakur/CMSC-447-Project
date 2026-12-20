@@ -313,3 +313,46 @@ def test_pdf_hides_raw_sheet_filename_and_formats_address(tmp_path):
     assert "A-101 · Engineering Building, Ground Floor 1 item" in norm_text
     assert "Sheet A-101" in norm_text
     assert "Engineering Building, Ground Floor, Rom 202" in norm_text
+
+
+def test_selected_pins_export_only_includes_the_selection(admin_user):
+    """The dashboard's "Export selected" sends pinIds=a,b; nothing else is exported."""
+    now_iso = datetime.now(timezone.utc).isoformat()
+    project_id = execute_one("SELECT id FROM projects LIMIT 1")["id"]
+    sheet_id = f"sheet-sel-{uuid.uuid4().hex[:8]}"
+    ids = [f"pin-sel-{uuid.uuid4().hex[:8]}" for _ in range(3)]
+    execute_write(
+        "INSERT INTO sheets (id, project_id, sheet_number, name, created_at, updated_at) "
+        "VALUES (:id, :pid, :num, :name, :now, :now)",
+        {"id": sheet_id, "pid": project_id, "num": "S-201", "name": "Selection Sheet", "now": now_iso},
+    )
+    try:
+        for n, pid in enumerate(ids):
+            execute_write(
+                "INSERT INTO pins (id, project_id, sheet_id, item_number, title, priority, status, x_pct, y_pct, created_at, updated_at) "
+                "VALUES (:id, :pid, :sid, :num, :title, 'low', 'open', 10, 10, :now, :now)",
+                {"id": pid, "pid": project_id, "sid": sheet_id, "num": 9950 + n, "title": f"Selection pin {n}", "now": now_iso},
+            )
+
+        args = dict(project_id=project_id, sheetId=None, buildingId=None, floorLevel=None, pinId=None, current_user=admin_user)
+        res = _run_sync(export_csv(pinIds=f"{ids[0]}, {ids[2]},{ids[0]}", **args))
+        body = res.body.decode("utf-8")
+        assert "Selection pin 0" in body and "Selection pin 2" in body
+        assert "Selection pin 1" not in body
+        assert "_2_Items_" in res.headers.get("Content-Disposition", "")
+
+        pdf = _run_sync(export_punch_report(pinIds=f"{ids[1]}", **args))
+        assert pdf.body.startswith(b"%PDF")
+        assert "_1_Items_" in pdf.headers.get("Content-Disposition", "")
+
+        with pytest.raises(HTTPException) as none_found:
+            _run_sync(export_csv(pinIds="pin-missing-1,pin-missing-2", **args))
+        assert none_found.value.status_code == 404
+
+        with pytest.raises(HTTPException) as too_many:
+            _run_sync(export_csv(pinIds=",".join(f"p{i}" for i in range(501)), **args))
+        assert too_many.value.status_code == 422
+    finally:
+        for pid in ids:
+            execute_write("DELETE FROM pins WHERE id=:id", {"id": pid})
+        execute_write("DELETE FROM sheets WHERE id=:id", {"id": sheet_id})

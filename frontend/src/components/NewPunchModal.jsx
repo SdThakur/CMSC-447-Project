@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Camera, MapPinPlus, Trash2, Upload, X } from 'lucide-react';
+import { Camera, Image as ImageIcon, MapPinPlus, Trash2, Upload, X } from 'lucide-react';
 import { TRADES, TRADE_PARTNERS } from '../data/constants';
 import {
   umbcBuildings,
@@ -12,6 +12,7 @@ import { fetchAssignablePartners } from '../utils/pinNormalize';
 import { pinIsOnSheet } from '../utils/tradeInfo';
 import { api } from '../services/api';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import { useCoarsePointer } from '../hooks/useCoarsePointer';
 import { Button, Field, IconButton, Input, Notice, Select, Spinner, Textarea } from '../ui';
 import SheetPicker, { sheetSource } from './viewer/SheetPicker';
 import './NewPunchModal.css';
@@ -63,6 +64,7 @@ export default function NewPunchModal({
   initialDraft = null,
   onRequestBlueprintUpload,
 }) {
+  const isTouch = useCoarsePointer();
   const draft = initialDraft || {};
   const startSheet = useMemo(
     () => sheets.find((s) => s.id === (draft.selectedSheetId || start?.sheetId)) || activeSheet || null,
@@ -518,11 +520,20 @@ export default function NewPunchModal({
                   <IconButton label="Remove photo" onClick={() => setPhoto(null)}><Trash2 size={16} aria-hidden="true" /></IconButton>
                 </div>
               ) : (
-                <label className="np-photo__add">
-                  <Camera size={18} aria-hidden="true" />
-                  <span>Add photo</span>
-                  <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={handlePhoto} />
-                </label>
+                <div className="np-photo__choices">
+                  {isTouch && (
+                    <label className="np-photo__add">
+                      <Camera size={18} aria-hidden="true" />
+                      <span>Take photo</span>
+                      <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={handlePhoto} />
+                    </label>
+                  )}
+                  <label className="np-photo__add">
+                    <ImageIcon size={18} aria-hidden="true" />
+                    <span>{isTouch ? 'Choose photo' : 'Add photo'}</span>
+                    <input type="file" accept="image/*" className="sr-only" onChange={handlePhoto} />
+                  </label>
+                </div>
               )}
             </div>
           </section>
