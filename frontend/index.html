@@ -11,14 +11,11 @@
     <meta name="author" content="PunchList Pro" />
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://punchlistproumbc.vercel.app/" />
-    <!-- Public pages name their own address; signed-in pages point at the home page -->
+    <!-- Every page names its own address, without the query string or a trailing slash -->
     <script>
       (function () {
-        var pages = ['/', '/login', '/privacy', '/terms'];
         var path = location.pathname.replace(/\/+$/, '') || '/';
-        if (pages.indexOf(path) !== -1) {
-          document.querySelector('link[rel="canonical"]').setAttribute('href', 'https://punchlistproumbc.vercel.app' + (path === '/' ? '/' : path));
-        }
+        document.querySelector('link[rel="canonical"]').setAttribute('href', 'https://punchlistproumbc.vercel.app' + path);
       })();
     </script>
     <script type="application/ld+json">
