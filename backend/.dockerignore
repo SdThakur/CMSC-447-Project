@@ -1,9 +1,17 @@
-﻿__pycache__
+__pycache__
 *.pyc
 *.pyo
 .pytest_cache
 venv
 .env
-*.db
+.env.*
+!.env.example
+# Local databases and uploaded photos must never end up in an image
+data
+uploads
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/*.sqlite3
 .git
 .gitignore

@@ -1,3 +1,6 @@
+# Secrets come from a .env file next to this one, which git ignores. There are no
+# default passwords: Compose stops with a message if one is missing.
+# Only the web app is reachable from other machines; the rest listens on localhost.
 services:
   # ── PostgreSQL ─────────────────────────────────────────────────────────────
   db:
@@ -6,11 +9,11 @@ services:
     environment:
       POSTGRES_DB: punchlist
       POSTGRES_USER: punchlist
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-PunchList@2026!}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (see .env.example)}
     volumes:
       - pg_data:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     healthcheck:
       test: ["CMD-SHELL","pg_isready -U punchlist"]
       interval: 10s
@@ -21,11 +24,14 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru --requirepass ${REDIS_PASSWORD:-Redis@2026!}
+    environment:
+      # redis-cli reads REDISCLI_AUTH, so the health check signs in too
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env (see .env.example)}
+    command: ["sh", "-c", "exec redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru --requirepass \"$$REDISCLI_AUTH\""]
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
-      test: ["CMD","redis-cli","ping"]
+      test: ["CMD-SHELL","redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -35,11 +41,13 @@ services:
     build: ./backend
     restart: unless-stopped
     ports:
-      - "4000:4000"
+      - "127.0.0.1:4000:4000"
     environment:
-      DATABASE_URL: postgresql://punchlist:${POSTGRES_PASSWORD:-PunchList@2026!}@db:5432/punchlist
-      REDIS_URL: redis://:${REDIS_PASSWORD:-Redis@2026!}@redis:6379/0
-      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      # production: the backend refuses a missing, short or publicly known JWT_SECRET
+      PYTHON_ENV: production
+      DATABASE_URL: postgresql://punchlist:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (see .env.example)}@db:5432/punchlist
+      REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env (see .env.example)}@redis:6379/0
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (see .env.example)}
       SUPABASE_URL: ${SUPABASE_URL:-}
       SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
       RATE_LIMIT_ENABLED: "true"
