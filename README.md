@@ -168,7 +168,7 @@ The Vite dev server forwards `/api` and `/socket.io` to the backend on port 4000
 
 Without `DATABASE_URL` the backend uses SQLite at `backend/data/punchlist.db`. To create a first admin account, set `RUN_STARTUP_SEED=true` and the `SEED_ADMIN_*` values for one run.
 
-Docker Compose can also start Postgres, Redis, the backend and the frontend together: `docker-compose up --build`.
+Docker Compose can also start Postgres, Redis, the backend and the frontend together: `docker compose up --build`. First create a `.env` file in the project root with your own `POSTGRES_PASSWORD`, `REDIS_PASSWORD` and `JWT_SECRET` (`.env.example` shows how to generate them); there are no default passwords, and Compose stops if one is missing. The app is at http://localhost. Postgres only reads its password when its volume is first created, so for an existing volume change it with `ALTER USER punchlist PASSWORD '...'` as well.
 
 ## Configuration
 
